@@ -1,0 +1,22 @@
+# Python virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyc
+
+# Environment and secret files
+.env
+.env.*
+
+# Database files
+*.db
+
+# Jupyter files
+.ipynb_checkpoints/
+
+# Temporary files
+*.log
+.DS_Store

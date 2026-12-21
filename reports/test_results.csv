@@ -1,0 +1,2 @@
+Selected Model,Selected Threshold,Precision,Recall,F1 Score,ROC-AUC
+Logistic Regression,0.6,0.42105263157894735,0.5106382978723404,0.46153846153846156,0.8004134723059696
