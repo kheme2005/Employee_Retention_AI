@@ -1,4 +1,4 @@
-# Python virtual environment
+﻿# Python virtual environments
 venv/
 .venv/
 
@@ -7,7 +7,7 @@ __pycache__/
 *.py[cod]
 *.pyc
 
-# Environment and secret files
+# Environment and secrets
 .env
 .env.*
 
@@ -20,3 +20,8 @@ __pycache__/
 # Temporary files
 *.log
 .DS_Store
+
+# Frontend dependencies and builds
+node_modules/
+dist/
+.vercel/
