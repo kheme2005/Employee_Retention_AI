@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from backend.history import router as history_router
 from backend.insights import router as insights_router
 
+from backend.retention import router as retention_router
+
 
 # -----------------------------------
 # PROJECT PATHS
@@ -67,6 +69,8 @@ app.add_middleware(
 
 app.include_router(history_router)
 app.include_router(insights_router)
+
+app.include_router(retention_router)
 
 
 # -----------------------------------

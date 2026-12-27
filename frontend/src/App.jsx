@@ -1,6 +1,7 @@
 import PredictionHistoryPage from './PredictionHistoryPage'
 import RiskAnalyticsPage from './RiskAnalyticsPage'
 import ModelInsightsPage from './ModelInsightsPage'
+import RetentionPlansPage from './RetentionPlansPage'
 import { useState, useEffect } from 'react'
 import {
   ResponsiveContainer,
@@ -886,6 +887,10 @@ function App() {
         ) : activePage === 'Risk Analytics' ? (
 
           <RiskAnalyticsPage />
+
+        ) : activePage === 'Retention Plans' ? (
+
+          <RetentionPlansPage />
 
         ) : (
 
