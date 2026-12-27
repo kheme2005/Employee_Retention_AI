@@ -1,4 +1,6 @@
 import PredictionHistoryPage from './PredictionHistoryPage'
+import RiskAnalyticsPage from './RiskAnalyticsPage'
+import ModelInsightsPage from './ModelInsightsPage'
 import { useState, useEffect } from 'react'
 import {
   ResponsiveContainer,
@@ -584,6 +586,7 @@ function App() {
     { name: 'Retention Plans', icon: '✧' },
     { name: 'Model Insights', icon: '⌘' },
     { name: 'Prediction History', icon: '◷' },
+    { name: 'Risk Analytics', icon: '?' },
   ]
 
   return (
@@ -872,9 +875,17 @@ function App() {
 
           <PredictionsPage />
 
+        ) : activePage === 'Model Insights' ? (
+
+          <ModelInsightsPage />
+
         ) : activePage === 'Prediction History' ? (
 
           <PredictionHistoryPage />
+
+        ) : activePage === 'Risk Analytics' ? (
+
+          <RiskAnalyticsPage />
 
         ) : (
 

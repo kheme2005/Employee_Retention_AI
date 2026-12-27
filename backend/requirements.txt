@@ -7,3 +7,4 @@ numpy==2.5.5
 joblib==1.6.0
 scipy==1.18.1
 psycopg[binary]>=3.2,<4
+shap>=0.46,<1.0

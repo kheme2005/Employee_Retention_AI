@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.history import router as history_router
+from backend.insights import router as insights_router
 
 
 # -----------------------------------
@@ -65,6 +66,7 @@ app.add_middleware(
 # -----------------------------------
 
 app.include_router(history_router)
+app.include_router(insights_router)
 
 
 # -----------------------------------
@@ -385,4 +387,89 @@ def predict_employee(employee: EmployeeInput):
         raise HTTPException(
             status_code=500,
             detail=str(error)
+        )
+
+# -----------------------------------
+# EMPLOYEE RISK ANALYTICS
+# -----------------------------------
+
+@app.get("/api/risk-analytics")
+def get_risk_analytics():
+    try:
+        # Remove columns that are not used as model inputs.
+        features = df.drop(
+            columns=["Attrition", "EmployeeNumber"],
+            errors="ignore"
+        )
+
+        # Find the probability column for Attrition = Yes.
+        classes = list(model.classes_)
+        yes_index = classes.index(1)
+
+        probabilities = model.predict_proba(features)[:, yes_index]
+
+        employees = []
+
+        for position, (_, employee) in enumerate(df.iterrows()):
+            probability = float(probabilities[position])
+
+            if probability >= 0.60:
+                risk_level = "High"
+            elif probability >= 0.30:
+                risk_level = "Medium"
+            else:
+                risk_level = "Low"
+
+            employees.append({
+                "employee_number": int(employee["EmployeeNumber"]),
+                "department": str(employee["Department"]),
+                "job_role": str(employee["JobRole"]),
+                "monthly_income": int(employee["MonthlyIncome"]),
+                "years_at_company": int(employee["YearsAtCompany"]),
+                "overtime": str(employee["OverTime"]),
+                "attrition_probability": round(probability * 100, 2),
+                "risk_level": risk_level,
+                "prediction": "Likely to Leave" if probability >= 0.60 else "Likely to Stay"
+            })
+
+        # Highest-risk employees appear first.
+        employees.sort(
+            key=lambda item: item["attrition_probability"],
+            reverse=True
+        )
+
+        high_risk = sum(1 for item in employees if item["risk_level"] == "High")
+        medium_risk = sum(1 for item in employees if item["risk_level"] == "Medium")
+        low_risk = sum(1 for item in employees if item["risk_level"] == "Low")
+
+        # Department-wise breakdown.
+        department_risk = []
+
+        for department_name in sorted(set(item["department"] for item in employees)):
+            department_employees = [
+                item for item in employees
+                if item["department"] == department_name
+            ]
+
+            department_risk.append({
+                "department": department_name,
+                "total": len(department_employees),
+                "high": sum(1 for item in department_employees if item["risk_level"] == "High"),
+                "medium": sum(1 for item in department_employees if item["risk_level"] == "Medium"),
+                "low": sum(1 for item in department_employees if item["risk_level"] == "Low")
+            })
+
+        return {
+            "total_employees": len(employees),
+            "high_risk": high_risk,
+            "medium_risk": medium_risk,
+            "low_risk": low_risk,
+            "department_risk": department_risk,
+            "employees": employees
+        }
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unable to generate risk analytics: {str(error)}"
         )
