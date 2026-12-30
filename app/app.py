@@ -3,6 +3,7 @@
 # -----------------------------------
 
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -58,7 +59,7 @@ def initialize_database():
 
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(DB_PATH) as connection:
+    with closing(sqlite3.connect(DB_PATH)) as connection, connection:
 
         connection.execute("""
             CREATE TABLE IF NOT EXISTS prediction_history (
@@ -72,7 +73,7 @@ def initialize_database():
 
 def save_prediction(probability, risk):
 
-    with sqlite3.connect(DB_PATH) as connection:
+    with closing(sqlite3.connect(DB_PATH)) as connection, connection:
 
         connection.execute("""
             INSERT INTO prediction_history (
@@ -90,17 +91,22 @@ def save_prediction(probability, risk):
 
 def get_prediction_history():
 
-    with sqlite3.connect(DB_PATH) as connection:
+    with closing(sqlite3.connect(DB_PATH)) as connection:
 
-        history = pd.read_sql_query("""
+        # Older standalone databases have no workspace column. If the web app
+        # upgraded this file, keep its browser-specific rows out of this export.
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(prediction_history)")}
+        where = "WHERE workspace_id = ?" if "workspace_id" in columns else ""
+        history = pd.read_sql_query(f"""
             SELECT
                 id AS 'Record ID',
                 prediction_date AS 'Prediction Date',
                 attrition_probability AS 'Attrition Probability (%)',
                 risk_category AS 'Risk Category'
             FROM prediction_history
+            {where}
             ORDER BY id DESC
-        """, connection)
+        """, connection, params=("legacy",) if where else ())
 
     return history
 

@@ -1,41 +1,44 @@
+import asyncio
+from contextlib import asynccontextmanager
+from functools import lru_cache
 
-import os
-from pathlib import Path
-from typing import Literal
-
-import joblib
-import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
 
+from backend.database import prepare_storage
+from backend.origins import ALLOWED_ORIGINS
+from backend.passkeys import router as auth_router
+from backend.scoring import (
+    EmployeeInput, THRESHOLD, df, percentage, prepare_features, probabilities,
+    result_fields, score,
+)
 from backend.history import router as history_router
 from backend.insights import router as insights_router
-
 from backend.retention import router as retention_router
-
-
-# -----------------------------------
-# PROJECT PATHS
-# -----------------------------------
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-DATA_PATH = (
-    BASE_DIR
-    / "data"
-    / "processed"
-    / "feature_engineered_data.csv"
-)
-
-MODEL_PATH = BASE_DIR / "models" / "best_model_react.pkl"
+from backend.simulator import router as simulator_router
 
 
 # -----------------------------------
 # FASTAPI APPLICATION
 # -----------------------------------
 
+@asynccontextmanager
+async def lifespan(_app):
+    for attempt in range(3):
+        try:
+            await asyncio.to_thread(prepare_storage)
+            break
+        except Exception:
+            if attempt == 2:
+                raise RuntimeError("Storage unavailable. Verify the database and schema.") from None
+            await asyncio.sleep(2 ** attempt)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Employee Retention AI API",
     description="Backend API for employee workforce analytics",
     version="1.0"
@@ -46,149 +49,58 @@ app = FastAPI(
 # CORS CONFIGURATION
 # -----------------------------------
 
-FRONTEND_URLS = os.getenv("FRONTEND_URL", "")
-
-ALLOWED_ORIGINS = ["http://localhost:5173"] + [
-    url.strip().rstrip("/")
-    for url in FRONTEND_URLS.split(",")
-    if url.strip()
-]
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "HEAD"],
+    allow_headers=["Authorization", "Content-Type", "X-Confirm-Clear"],
 )
 
 
 # -----------------------------------
-# HISTORY ROUTER
+# API ROUTERS
 # -----------------------------------
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc):
+    # Keep field-level feedback without reflecting submitted snapshots or HR notes.
+    errors = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
+# Versioned record paths fail closed against the earlier, unscoped API.
+app.include_router(auth_router)
+app.include_router(history_router, prefix="/v2")
+app.include_router(retention_router, prefix="/v2")
 app.include_router(history_router)
 app.include_router(insights_router)
-
 app.include_router(retention_router)
+app.include_router(simulator_router)
 
 
-# -----------------------------------
-# EMPLOYEE INPUT VALIDATION
-# -----------------------------------
-
-class EmployeeInput(BaseModel):
-
-    Age: int = Field(ge=0)
-
-    BusinessTravel: Literal[
-        "Non-Travel",
-        "Travel_Frequently",
-        "Travel_Rarely"
-    ]
-
-    DailyRate: int = Field(ge=0)
-
-    Department: Literal[
-        "Human Resources",
-        "Research & Development",
-        "Sales"
-    ]
-
-    DistanceFromHome: int = Field(ge=0)
-    Education: int = Field(ge=0)
-
-    EducationField: Literal[
-        "Human Resources",
-        "Life Sciences",
-        "Marketing",
-        "Medical",
-        "Other",
-        "Technical Degree"
-    ]
-
-    EnvironmentSatisfaction: int = Field(ge=0)
-
-    Gender: Literal["Female", "Male"]
-
-    HourlyRate: int = Field(ge=0)
-    JobInvolvement: int = Field(ge=0)
-    JobLevel: int = Field(ge=0)
-
-    JobRole: Literal[
-        "Healthcare Representative",
-        "Human Resources",
-        "Laboratory Technician",
-        "Manager",
-        "Manufacturing Director",
-        "Research Director",
-        "Research Scientist",
-        "Sales Executive",
-        "Sales Representative"
-    ]
-
-    JobSatisfaction: int = Field(ge=0)
-
-    MaritalStatus: Literal[
-        "Divorced",
-        "Married",
-        "Single"
-    ]
-
-    MonthlyIncome: int = Field(ge=0)
-    MonthlyRate: int = Field(ge=0)
-    NumCompaniesWorked: int = Field(ge=0)
-
-    OverTime: Literal["No", "Yes"]
-
-    PercentSalaryHike: int = Field(ge=0)
-    PerformanceRating: int = Field(ge=0)
-    RelationshipSatisfaction: int = Field(ge=0)
-    StockOptionLevel: int = Field(ge=0)
-    TotalWorkingYears: int = Field(ge=0)
-    TrainingTimesLastYear: int = Field(ge=0)
-    WorkLifeBalance: int = Field(ge=0)
-    YearsAtCompany: int = Field(ge=0)
-    YearsInCurrentRole: int = Field(ge=0)
-    YearsSinceLastPromotion: int = Field(ge=0)
-    YearsWithCurrManager: int = Field(ge=0)
-
-
-# -----------------------------------
-# LOAD EMPLOYEE DATASET
-# -----------------------------------
-
-if not DATA_PATH.exists():
-    raise FileNotFoundError(
-        f"Employee dataset not found: {DATA_PATH}"
-    )
-
-df = pd.read_csv(DATA_PATH)
-
-
-# -----------------------------------
-# LOAD TRAINED MODEL
-# -----------------------------------
-
-if not MODEL_PATH.exists():
-    raise FileNotFoundError(
-        f"Trained model not found: {MODEL_PATH}"
-    )
-
-model = joblib.load(MODEL_PATH)
-
-print("Employee dataset loaded successfully.")
-print("Trained ML model loaded successfully.")
+@app.middleware("http")
+async def private_responses(request, call_next):
+    if request.method in {"POST", "PATCH"}:
+        length = request.headers.get("content-length")
+        if length is None:
+            return JSONResponse({"detail": "Content length required."}, status_code=411)
+        if not length.isdigit() or len(length) > 8 or int(length) > 65536:
+            return JSONResponse({"detail": "Request too large."}, status_code=413)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # -----------------------------------
 # HOME / HEALTH CHECK
 # -----------------------------------
 
+@app.head("/", include_in_schema=False)
 @app.get("/")
 def home():
     return {
-        "message": "Employee Retention AI API is running"
+        "message": "Employee Retention AI API is running", "record_api": 2
     }
 
 
@@ -199,7 +111,7 @@ def home():
 @app.get("/api/analytics")
 def get_analytics(department: str = "All"):
 
-    data = df.copy()
+    data = df
 
     if department != "All":
         data = data[
@@ -329,68 +241,20 @@ def get_analytics(department: str = "All"):
 def predict_employee(employee: EmployeeInput):
 
     try:
-        # Convert employee details into a DataFrame.
-        input_data = pd.DataFrame([
-            employee.model_dump()
-        ])
-
-        # Calculate engineered features.
-        input_data["PreviousExperienceYears"] = (
-            input_data["TotalWorkingYears"]
-            - input_data["YearsAtCompany"]
-        )
-
-        input_data["CompanyTenureRatio"] = (
-            input_data["YearsAtCompany"]
-            / input_data["TotalWorkingYears"].replace(0, 1)
-        )
-
-        input_data["RoleTenureRatio"] = (
-            input_data["YearsInCurrentRole"]
-            / input_data["YearsAtCompany"].replace(0, 1)
-        )
-
-        input_data["CompaniesPerWorkingYear"] = (
-            input_data["NumCompaniesWorked"]
-            / input_data["TotalWorkingYears"].replace(0, 1)
-        )
-
-        # Arrange features in the exact model training order.
-        model_features = df.drop(
-            columns=["Attrition", "EmployeeNumber"]
-        ).columns
-
-        input_data = input_data[model_features]
-
-        # Get attrition probability.
-        probability = model.predict_proba(input_data)[0][1]
-
-        # Apply the selected prediction threshold.
-        threshold = 0.60
-
-        prediction = (
-            "Likely to Leave"
-            if probability >= threshold
-            else "Likely to Stay"
-        )
-
+        probability = score(prepare_features(employee))
         return {
-            "prediction": prediction,
-            "attrition_probability": round(
-                probability * 100,
-                2
-            ),
-            "threshold": threshold * 100,
+            **result_fields(probability),
+            "threshold": percentage(THRESHOLD),
             "message": (
                 "This prediction is decision support only, "
                 "not a final HR decision."
             )
         }
 
-    except Exception as error:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail="Unable to process the model request."
         )
 
 # -----------------------------------
@@ -398,32 +262,13 @@ def predict_employee(employee: EmployeeInput):
 # -----------------------------------
 
 @app.get("/api/risk-analytics")
+@lru_cache(maxsize=1)
 def get_risk_analytics():
     try:
-        # Remove columns that are not used as model inputs.
-        features = df.drop(
-            columns=["Attrition", "EmployeeNumber"],
-            errors="ignore"
-        )
-
-        # Find the probability column for Attrition = Yes.
-        classes = list(model.classes_)
-        yes_index = classes.index(1)
-
-        probabilities = model.predict_proba(features)[:, yes_index]
-
+        scores = probabilities(df)
         employees = []
 
         for position, (_, employee) in enumerate(df.iterrows()):
-            probability = float(probabilities[position])
-
-            if probability >= 0.60:
-                risk_level = "High"
-            elif probability >= 0.30:
-                risk_level = "Medium"
-            else:
-                risk_level = "Low"
-
             employees.append({
                 "employee_number": int(employee["EmployeeNumber"]),
                 "department": str(employee["Department"]),
@@ -431,9 +276,7 @@ def get_risk_analytics():
                 "monthly_income": int(employee["MonthlyIncome"]),
                 "years_at_company": int(employee["YearsAtCompany"]),
                 "overtime": str(employee["OverTime"]),
-                "attrition_probability": round(probability * 100, 2),
-                "risk_level": risk_level,
-                "prediction": "Likely to Leave" if probability >= 0.60 else "Likely to Stay"
+                **result_fields(scores[position]),
             })
 
         # Highest-risk employees appear first.
@@ -472,8 +315,8 @@ def get_risk_analytics():
             "employees": employees
         }
 
-    except Exception as error:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=f"Unable to generate risk analytics: {str(error)}"
+            detail="Unable to generate risk analytics."
         )

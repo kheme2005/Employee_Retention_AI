@@ -25,3 +25,23 @@ __pycache__/
 node_modules/
 dist/
 .vercel/
+
+# Local database sidecars, private backups and tooling
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.dump
+*.backup
+*.pem
+*.key
+.neon
+.pytest_cache/
+playwright-report/
+test-results/
+
+# One-off local inspection and integration helpers
+/project_inspection.txt
+/integrate_insights.py
+/shap_test.py

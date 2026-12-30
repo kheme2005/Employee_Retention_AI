@@ -1,32 +1,25 @@
 ﻿
 from functools import lru_cache
-from pathlib import Path
 
-import joblib
 import numpy as np
-import pandas as pd
-import shap
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
+from backend.scoring import (
+    EmployeeInput, FEATURE_COLUMNS, df, model, prepare_features, result_fields, score,
+)
 
 router = APIRouter(prefix="/api/insights", tags=["Model Insights"])
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-MODEL_PATH = BASE_DIR / "models" / "best_model_react.pkl"
-DATA_PATH = BASE_DIR / "data" / "processed" / "feature_engineered_data.csv"
-
-model = joblib.load(MODEL_PATH)
-df = pd.read_csv(DATA_PATH)
-
-FEATURE_COLUMNS = df.drop(
-    columns=["Attrition", "EmployeeNumber"]
-).columns.tolist()
 
 preprocessor = model.named_steps["preprocessor"]
 classifier = model.named_steps["model"]
 
 FEATURE_NAMES = preprocessor.get_feature_names_out().tolist()
+
+
+class ManualInsightRequest(BaseModel):
+    employee_data: EmployeeInput
 
 
 def get_feature_group(processed_name):
@@ -54,6 +47,8 @@ def transform(data):
 
 @lru_cache(maxsize=1)
 def get_explainer():
+    import shap  # Only load the explanation stack on first use.
+
     background_data = df[FEATURE_COLUMNS].sample(
         min(100, len(df)), random_state=42
     )
@@ -77,21 +72,7 @@ def grouped_values(values):
     return result
 
 
-def classify_risk(probability):
-    if probability >= 0.60:
-        return "High"
-    elif probability >= 0.30:
-        return "Medium"
-    return "Low"
-
-
 def generate_retention_recommendations(row, contributions):
-    """
-    Generate advisory HR recommendations only when:
-    1. The employee's actual feature value meets a rule.
-    2. That feature has a positive SHAP contribution.
-    """
-
     contribution_map = {
         item["feature"]: item["contribution"]
         for item in contributions
@@ -238,7 +219,41 @@ def generate_retention_recommendations(row, contributions):
     return recommendations[:5]
 
 
+def generate_employee_insight(employee_features):
+    transformed = transform(employee_features)
+
+    shap_values = np.asarray(
+        get_explainer().shap_values(transformed)
+    )[0]
+
+    contributions = grouped_values(shap_values)
+
+    contributions.sort(
+        key=lambda item: abs(item["contribution"]),
+        reverse=True
+    )
+
+    probability = score(employee_features)
+    recommendations = generate_retention_recommendations(
+        employee_features.iloc[0],
+        contributions
+    )
+
+    return {
+        **result_fields(probability),
+        "top_contributors": contributions[:12],
+        "retention_recommendations": recommendations,
+        "recommendation_count": len(recommendations),
+        "explanation_scale": "SHAP contributions are in log-odds.",
+        "message": (
+            "This explanation describes model behaviour, "
+            "not causation. Recommendations are advisory."
+        )
+    }
+
+
 @router.get("/summary")
+@lru_cache(maxsize=1)
 def get_model_insights():
     try:
         sample = df[FEATURE_COLUMNS].sample(
@@ -280,8 +295,8 @@ def get_model_insights():
             "message": "Global SHAP importance calculated successfully."
         }
 
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to process the model request.")
 
 
 @router.get("/employee/{employee_number}")
@@ -295,51 +310,34 @@ def explain_employee(employee_number: int):
                 detail="Employee Number not found in the dataset."
             )
 
+        employee_features = matches[FEATURE_COLUMNS]
+        result = generate_employee_insight(employee_features)
+
         row = matches.iloc[0]
-        employee_data = matches[FEATURE_COLUMNS]
-
-        transformed = transform(employee_data)
-
-        shap_values = np.asarray(
-            get_explainer().shap_values(transformed)
-        )[0]
-
-        contributions = grouped_values(shap_values)
-
-        contributions.sort(
-            key=lambda item: abs(item["contribution"]),
-            reverse=True
-        )
-
-        probability = float(
-            model.predict_proba(employee_data)[0][1]
-        )
-
-        recommendations = generate_retention_recommendations(
-            row,
-            contributions
-        )
-
-        risk_level = classify_risk(probability)
-
-        return {
+        result.update({
             "employee_number": employee_number,
-            "prediction": "Likely to Leave"
-            if probability >= 0.60 else "Likely to Stay",
-            "attrition_probability": round(probability * 100, 2),
-            "risk_level": risk_level,
             "actual_attrition": str(row["Attrition"]),
-            "top_contributors": contributions[:12],
-            "retention_recommendations": recommendations,
-            "recommendation_count": len(recommendations),
-            "explanation_scale": "SHAP contributions are in log-odds.",
-            "message": (
-                "This explanation describes model behaviour, "
-                "not causation. Recommendations are advisory."
-            )
-        }
+            "employee_data": row.to_dict()
+        })
+
+        return result
 
     except HTTPException:
         raise
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to process the model request.")
+
+
+@router.post("/manual")
+def explain_manual_employee(request: ManualInsightRequest):
+    try:
+        result = generate_employee_insight(prepare_features(request.employee_data))
+        result["employee_data"] = request.employee_data.model_dump()
+        result["source_type"] = "Manual"
+
+        return result
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Unable to process the model request.")

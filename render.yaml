@@ -8,7 +8,7 @@
     startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /
     envVars:
-      - key: DATABASE_URL
+      - key: RETAINAI_DATABASE_URL
         sync: false
       - key: FRONTEND_URL
         sync: false

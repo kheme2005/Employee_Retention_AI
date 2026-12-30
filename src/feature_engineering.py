@@ -1,41 +1,18 @@
+import os
 
 import pandas as pd
-import numpy as np
-import os
+
+if __package__:
+    from .employee_features import add_employee_features
+else:
+    from employee_features import add_employee_features
 
 # Load cleaned dataset
 df = pd.read_csv("data/processed/cleaned_data.csv")
 
 print("Original dataset shape:", df.shape)
 
-# 1. Previous experience
-df["PreviousExperienceYears"] = (
-    df["TotalWorkingYears"] - df["YearsAtCompany"]
-)
-
-# 2. Company tenure ratio
-df["CompanyTenureRatio"] = np.divide(
-    df["YearsAtCompany"],
-    df["TotalWorkingYears"],
-    out=np.zeros(len(df), dtype=float),
-    where=df["TotalWorkingYears"].to_numpy() != 0
-)
-
-# 3. Current role tenure ratio
-df["RoleTenureRatio"] = np.divide(
-    df["YearsInCurrentRole"],
-    df["YearsAtCompany"],
-    out=np.zeros(len(df), dtype=float),
-    where=df["YearsAtCompany"].to_numpy() != 0
-)
-
-# 4. Companies per working year
-df["CompaniesPerWorkingYear"] = np.divide(
-    df["NumCompaniesWorked"],
-    df["TotalWorkingYears"],
-    out=np.zeros(len(df), dtype=float),
-    where=df["TotalWorkingYears"].to_numpy() != 0
-)
+add_employee_features(df)
 
 # Display newly created features
 new_features = [
