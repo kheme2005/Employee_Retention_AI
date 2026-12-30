@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useApiRead } from './useApi'
+import { useMemo, useState } from 'react'
 import {
   ResponsiveContainer,
   PieChart,
@@ -14,10 +15,6 @@ import {
 } from 'recharts'
 import './RiskAnalyticsPage.css'
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-).replace(/\/$/, '')
-
 const RISK_COLORS = {
   High: '#ef6464',
   Medium: '#e5aa49',
@@ -32,71 +29,19 @@ const formatCurrency = value =>
   }).format(Number(value) || 0)
 
 export default function RiskAnalyticsPage() {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { data, loading, error, retry: loadAnalytics } = useApiRead('/api/risk-analytics')
   const [departmentFilter, setDepartmentFilter] = useState('All')
   const [riskFilter, setRiskFilter] = useState('All')
   const [search, setSearch] = useState('')
   const [sortOrder, setSortOrder] = useState('desc')
   const [selectedEmployee, setSelectedEmployee] = useState(null)
-  const [employeeProfile, setEmployeeProfile] = useState(null)
-  const [profileLoading, setProfileLoading] = useState(false)
-  const [profileError, setProfileError] = useState('')
-
-  async function openEmployeeProfile(employee) {
-    setSelectedEmployee(employee)
-    setEmployeeProfile(null)
-    setProfileError('')
-    setProfileLoading(true)
-
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/insights/employee/${employee.employee_number}`
-      )
-      const result = await response.json()
-
-      if (!response.ok) {
-        throw new Error(result.detail || 'Unable to load employee profile.')
-      }
-
-      setEmployeeProfile(result)
-    } catch (err) {
-      setProfileError(err.message || 'Something went wrong.')
-    } finally {
-      setProfileLoading(false)
-    }
-  }
+  const {
+    data: employeeProfile, loading: profileLoading, error: profileError, retry: retryProfile,
+  } = useApiRead(selectedEmployee ? `/api/insights/employee/${selectedEmployee.employee_number}` : null)
 
   function closeEmployeeProfile() {
     setSelectedEmployee(null)
-    setEmployeeProfile(null)
-    setProfileError('')
   }
-
-  async function loadAnalytics() {
-    setLoading(true)
-    setError('')
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/risk-analytics`)
-      const result = await response.json()
-
-      if (!response.ok) {
-        throw new Error(result.detail || 'Unable to load risk analytics.')
-      }
-
-      setData(result)
-    } catch (err) {
-      setError(err.message || 'Something went wrong.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadAnalytics()
-  }, [])
 
   const riskDistribution = useMemo(() => {
     if (!data) return []
@@ -465,7 +410,7 @@ export default function RiskAnalyticsPage() {
                     <button
                       type="button"
                       className="risk-employee-link"
-                      onClick={() => openEmployeeProfile(employee)}
+                      onClick={() => setSelectedEmployee(employee)}
                       title="View employee risk profile"
                     >
                       #{employee.employee_number}
@@ -581,7 +526,7 @@ export default function RiskAnalyticsPage() {
                     <button
                       type="button"
                       className="risk-employee-link"
-                      onClick={() => openEmployeeProfile(employee)}
+                      onClick={() => setSelectedEmployee(employee)}
                       title="View employee risk profile"
                     >
                       #{employee.employee_number}
@@ -646,7 +591,7 @@ export default function RiskAnalyticsPage() {
                   Employee #{selectedEmployee.employee_number}
                 </h2>
                 <p>
-                  {selectedEmployee.job_role} ? {selectedEmployee.department}
+                  {selectedEmployee.job_role} &middot; {selectedEmployee.department}
                 </p>
               </div>
 
@@ -656,7 +601,7 @@ export default function RiskAnalyticsPage() {
                 onClick={closeEmployeeProfile}
                 aria-label="Close employee profile"
               >
-                ?
+                &times;
               </button>
             </div>
 
@@ -674,7 +619,7 @@ export default function RiskAnalyticsPage() {
                 <button
                   type="button"
                   className="risk-primary-button"
-                  onClick={() => openEmployeeProfile(selectedEmployee)}
+                  onClick={retryProfile}
                 >
                   Try Again
                 </button>

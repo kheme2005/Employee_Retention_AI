@@ -22,7 +22,7 @@
 }
 
 .risk-eyebrow {
-  color: #8d9bb4;
+  color: light-dark(#52617a, #8d9bb4);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.6px;
@@ -48,7 +48,7 @@
 .risk-primary-button {
   border: 1px solid rgba(112, 143, 190, 0.3);
   background: rgba(79, 119, 190, 0.15);
-  color: #a9c8ff;
+  color: light-dark(#235898, #a9c8ff);
   border-radius: 10px;
   padding: 11px 16px;
   font-size: 12px;
@@ -111,22 +111,22 @@
 
 .risk-stat-icon.blue {
   background: rgba(83, 145, 232, 0.15);
-  color: #76aaff;
+  color: light-dark(#235898, #76aaff);
 }
 
 .risk-stat-icon.red {
   background: rgba(239, 100, 100, 0.14);
-  color: #ef7777;
+  color: light-dark(#b32444, #ef7777);
 }
 
 .risk-stat-icon.amber {
   background: rgba(229, 170, 73, 0.14);
-  color: #e5b65f;
+  color: light-dark(#875213, #e5b65f);
 }
 
 .risk-stat-icon.green {
   background: rgba(53, 189, 145, 0.14);
-  color: #52cba4;
+  color: light-dark(#08724f, #52cba4);
 }
 
 .risk-stat-card h2 {
@@ -143,9 +143,9 @@
   margin: 0;
 }
 
-.risk-number-high { color: #ef7777 !important; }
-.risk-number-medium { color: #e5b65f !important; }
-.risk-number-low { color: #52cba4 !important; }
+.risk-number-high { color: light-dark(#b32444, #ef7777) !important; }
+.risk-number-medium { color: light-dark(#875213, #e5b65f) !important; }
+.risk-number-low { color: light-dark(#08724f, #52cba4) !important; }
 
 .risk-charts-grid {
   display: grid;
@@ -182,7 +182,7 @@
 .risk-panel-tag,
 .risk-priority-tag {
   background: rgba(105, 130, 170, 0.12);
-  color: #a6b5ca;
+  color: light-dark(#52617a, #a6b5ca);
   border: 1px solid rgba(105, 130, 170, 0.2);
   padding: 6px 9px;
   border-radius: 7px;
@@ -191,7 +191,7 @@
 }
 
 .risk-priority-tag {
-  color: #f18b8b;
+  color: light-dark(#b32444, #f18b8b);
   background: rgba(239, 100, 100, 0.1);
   border-color: rgba(239, 100, 100, 0.2);
 }
@@ -224,7 +224,7 @@
 }
 
 .risk-pie-center span {
-  color: #95a4ba;
+  color: light-dark(#52617a, #95a4ba);
   font-size: 10px;
   margin-top: 3px;
 }
@@ -261,7 +261,7 @@
 }
 
 .risk-legend-item span:not(.risk-legend-dot) {
-  color: #8e9bb0;
+  color: light-dark(#52617a, #8e9bb0);
   font-size: 10px;
 }
 
@@ -290,7 +290,7 @@
 }
 
 .risk-table th {
-  color: #91a0b6;
+  color: light-dark(#52617a, #91a0b6);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -348,7 +348,7 @@
 
 .risk-panel-description {
   margin: 6px 0 0;
-  color: #8f9db2;
+  color: light-dark(#52617a, #8f9db2);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -364,17 +364,17 @@
 
 .risk-badge.high {
   background: rgba(239, 100, 100, 0.14);
-  color: #f17d7d;
+  color: light-dark(#b32444, #f17d7d);
 }
 
 .risk-badge.medium {
   background: rgba(229, 170, 73, 0.14);
-  color: #e8b65d;
+  color: light-dark(#875213, #e8b65d);
 }
 
 .risk-badge.low {
   background: rgba(53, 189, 145, 0.14);
-  color: #53c9a2;
+  color: light-dark(#08724f, #53c9a2);
 }
 
 .risk-overtime {
@@ -385,12 +385,12 @@
 }
 
 .risk-overtime.yes {
-  color: #f17d7d;
+  color: light-dark(#b32444, #f17d7d);
   background: rgba(239, 100, 100, 0.12);
 }
 
 .risk-overtime.no {
-  color: #55c69f;
+  color: light-dark(#08724f, #55c69f);
   background: rgba(53, 189, 145, 0.12);
 }
 
@@ -402,7 +402,7 @@
 }
 
 .risk-probability strong {
-  color: #f17d7d;
+  color: light-dark(#b32444, #f17d7d);
   font-size: 11px;
 }
 
@@ -438,7 +438,7 @@
 
 .risk-search-box > span {
   font-size: 19px;
-  color: #91a5c1;
+  color: light-dark(#52617a, #91a5c1);
 }
 
 .risk-search-box input,
@@ -462,7 +462,7 @@
 }
 
 .risk-search-box input::placeholder {
-  color: #8190a6;
+  color: light-dark(#52617a, #8190a6);
 }
 
 .risk-search-box:focus-within,
@@ -478,11 +478,11 @@
 .risk-empty {
   text-align: center !important;
   padding: 30px !important;
-  color: #9ba9bd !important;
+  color: light-dark(#52617a, #9ba9bd) !important;
 }
 
 .risk-table-note {
-  color: #8f9db2;
+  color: light-dark(#52617a, #8f9db2);
   font-size: 10px;
   margin: 14px 0 0;
 }
@@ -499,19 +499,19 @@
 }
 
 .risk-disclaimer > span {
-  color: #88b2f4;
+  color: light-dark(#235898, #88b2f4);
   font-size: 17px;
 }
 
 .risk-disclaimer p {
-  color: #9eacc0;
+  color: light-dark(#52617a, #9eacc0);
   font-size: 10px;
   line-height: 1.7;
   margin: 0;
 }
 
 .risk-disclaimer strong {
-  color: #c3d0e1;
+  color: light-dark(#52617a, #c3d0e1);
 }
 
 .risk-loading,
@@ -536,7 +536,7 @@
 
 .risk-loading p,
 .risk-error p {
-  color: #98a7bb;
+  color: light-dark(#52617a, #98a7bb);
   font-size: 12px;
 }
 
@@ -560,7 +560,7 @@
   place-items: center;
   border-radius: 50%;
   background: rgba(239, 100, 100, 0.14);
-  color: #f17d7d;
+  color: light-dark(#b32444, #f17d7d);
   font-size: 23px;
   font-weight: 800;
 }
@@ -641,7 +641,7 @@
 .risk-employee-link {
   border: 0;
   background: transparent;
-  color: #91baff;
+  color: light-dark(#235898, #91baff);
   font: inherit;
   font-weight: 800;
   cursor: pointer;
@@ -649,7 +649,7 @@
 }
 
 .risk-employee-link:hover {
-  color: #c4dcff;
+  color: light-dark(#18447a, #c4dcff);
   text-decoration: underline;
 }
 
@@ -802,11 +802,11 @@
 }
 
 .risk-factor-positive {
-  color: #f17d7d;
+  color: light-dark(#b32444, #f17d7d);
 }
 
 .risk-factor-negative {
-  color: #49c99a;
+  color: light-dark(#08724f, #49c99a);
 }
 
 .risk-factor-item > p {
@@ -854,12 +854,12 @@
 }
 
 .risk-priority-badge.high {
-  color: #ff9999;
+  color: light-dark(#b32444, #ff9999);
   background: rgba(239, 100, 100, 0.13);
 }
 
 .risk-priority-badge.medium {
-  color: #f1c16f;
+  color: light-dark(#875213, #f1c16f);
   background: rgba(229, 170, 73, 0.13);
 }
 
@@ -878,7 +878,7 @@
 }
 
 .risk-recommended-action > span {
-  color: #91baff;
+  color: light-dark(#235898, #91baff);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 1px;

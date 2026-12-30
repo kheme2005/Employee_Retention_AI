@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api } from './api'
+import { useApiRead } from './useApi'
+import ReadError from './ReadError'
+import { usePlanRequest } from './usePlanRequest'
+import { useMemo, useState } from 'react'
 import './RetentionPlansPage.css'
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 const STATUS_OPTIONS = ['Pending', 'In Progress', 'Completed']
 
 function formatDate(value) {
@@ -13,81 +16,37 @@ function formatDate(value) {
 }
 
 function RetentionPlansPage() {
-  const [plans, setPlans] = useState([])
-  const [employees, setEmployees] = useState([])
-  const [summary, setSummary] = useState({ total: 0, pending: 0, in_progress: 0, completed: 0 })
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [selectedEmployee, setSelectedEmployee] = useState('')
-  const [insight, setInsight] = useState(null)
-  const [selectedActions, setSelectedActions] = useState([])
+  const planRequest = usePlanRequest()
+  const [actionSelection, setActionSelection] = useState(null)
   const [targetDate, setTargetDate] = useState('')
   const [notes, setNotes] = useState('')
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [employeeLoading, setEmployeeLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [editing, setEditing] = useState(null)
 
-  const loadPlans = useCallback(async () => {
-    try {
-      const params = new URLSearchParams({ search, status: statusFilter })
-      const response = await fetch(`${API_BASE_URL}/api/retention-plans?${params}`)
-      if (!response.ok) throw new Error('Could not load retention plans.')
-      const data = await response.json()
-      setPlans(data.plans || [])
-      setSummary(data.summary || { total: 0, pending: 0, in_progress: 0, completed: 0 })
-    } catch (err) {
-      setError(err.message || 'Something went wrong.')
-    } finally {
-      setLoading(false)
-    }
-  }, [search, statusFilter])
+  const params = new URLSearchParams({ search, status: statusFilter })
+  const list = useApiRead(`/api/retention-plans?${params}`, 150)
+  const plans = list.data?.plans || []
+  const summary = list.data?.summary
+  const roster = useApiRead('/api/risk-analytics')
+  const employees = roster.data?.employees
+  const profile = useApiRead(selectedEmployee ? `/api/insights/employee/${selectedEmployee}` : null)
+  const insight = profile.data
+  const selectedActions = actionSelection ?? (insight?.retention_recommendations || []).map(item => item.recommended_action)
 
-  useEffect(() => {
-    loadPlans()
-  }, [loadPlans])
-
-  useEffect(() => {
-    let active = true
-    fetch(`${API_BASE_URL}/api/risk-analytics`)
-      .then(response => {
-        if (!response.ok) throw new Error('Could not load employees.')
-        return response.json()
-      })
-      .then(data => {
-        if (!active) return
-        setEmployees(data.employees || data.records || [])
-      })
-      .catch(err => {
-        if (active) setError(err.message)
-      })
-    return () => { active = false }
-  }, [])
-
-  async function loadEmployeeInsight(employeeNumber) {
+  function loadEmployeeInsight(employeeNumber) {
     setSelectedEmployee(employeeNumber)
-    setInsight(null)
-    setSelectedActions([])
+    setActionSelection(null)
     setError('')
-    if (!employeeNumber) return
-    setEmployeeLoading(true)
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/insights/employee/${employeeNumber}`)
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail || 'Could not load AI recommendations.')
-      setInsight(data)
-      setSelectedActions((data.retention_recommendations || []).map(item => item.recommended_action))
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setEmployeeLoading(false)
-    }
   }
 
   async function createPlan(event) {
     event.preventDefault()
+    if (saving || !insight) return
     if (!selectedEmployee) {
       setError('Please select an employee.')
       return
@@ -96,25 +55,21 @@ function RetentionPlansPage() {
     setError('')
     setMessage('')
     try {
-      const response = await fetch(`${API_BASE_URL}/api/retention-plans`, {
+      const data = await api('/api/retention-plans', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: planRequest.bodyFor({
           employee_number: Number(selectedEmployee),
           action_items: selectedActions,
           target_date: targetDate || null,
           notes
         })
       })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail || 'Could not create the plan.')
-      setMessage('Retention plan created successfully.')
+      planRequest.reset()
+      setMessage(`Retention plan #${data.id} created successfully.`)
       setSelectedEmployee('')
-      setInsight(null)
-      setSelectedActions([])
       setTargetDate('')
       setNotes('')
-      await loadPlans()
+      list.retry()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -126,16 +81,13 @@ function RetentionPlansPage() {
     setError('')
     setMessage('')
     try {
-      const response = await fetch(`${API_BASE_URL}/api/retention-plans/${planId}`, {
+      await api(`/api/retention-plans/${planId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(changes)
       })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail || 'Could not update the plan.')
       setMessage('Plan updated successfully.')
       setEditing(null)
-      await loadPlans()
+      list.retry()
     } catch (err) {
       setError(err.message)
     }
@@ -143,12 +95,12 @@ function RetentionPlansPage() {
 
   async function deletePlan(planId) {
     if (!window.confirm('Delete this retention plan? This cannot be undone.')) return
+    setError('')
+    setMessage('')
     try {
-      const response = await fetch(`${API_BASE_URL}/api/retention-plans/${planId}`, { method: 'DELETE' })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.detail || 'Could not delete the plan.')
+      await api(`/api/retention-plans/${planId}`, { method: 'DELETE' })
       setMessage('Plan deleted.')
-      await loadPlans()
+      list.retry()
     } catch (err) {
       setError(err.message)
     }
@@ -160,7 +112,7 @@ function RetentionPlansPage() {
   }
 
   const selectedEmployeeRow = useMemo(
-    () => employees.find(item => String(item.employee_number ?? item.EmployeeNumber) === String(selectedEmployee)),
+    () => employees?.find(item => String(item.employee_number ?? item.EmployeeNumber) === String(selectedEmployee)),
     [employees, selectedEmployee]
   )
 
@@ -179,10 +131,10 @@ function RetentionPlansPage() {
       {message && <div className="retention-alert success">{message}</div>}
 
       <div className="retention-stat-grid">
-        <article className="retention-stat"><span>Total Plans</span><strong>{summary.total}</strong><small>Saved plans</small></article>
-        <article className="retention-stat"><span>Pending</span><strong>{summary.pending}</strong><small>Awaiting action</small></article>
-        <article className="retention-stat"><span>In Progress</span><strong>{summary.in_progress}</strong><small>Currently active</small></article>
-        <article className="retention-stat"><span>Completed</span><strong>{summary.completed}</strong><small>Actions completed</small></article>
+        <article className="retention-stat"><span>Total Plans</span><strong>{summary?.total ?? '--'}</strong><small>Saved plans</small></article>
+        <article className="retention-stat"><span>Pending</span><strong>{summary?.pending ?? '--'}</strong><small>Awaiting action</small></article>
+        <article className="retention-stat"><span>In Progress</span><strong>{summary?.in_progress ?? '--'}</strong><small>Currently active</small></article>
+        <article className="retention-stat"><span>Completed</span><strong>{summary?.completed ?? '--'}</strong><small>Actions completed</small></article>
       </div>
 
       <div className="retention-layout">
@@ -193,14 +145,17 @@ function RetentionPlansPage() {
           </div>
           <form onSubmit={createPlan}>
             <label htmlFor="retention-employee">Select employee</label>
-            <select id="retention-employee" value={selectedEmployee} onChange={event => loadEmployeeInsight(event.target.value)}>
+            <select id="retention-employee" disabled={saving || !employees} value={selectedEmployee} onChange={event => loadEmployeeInsight(event.target.value)}>
               <option value="">Choose Employee Number</option>
-              {employees.map((employee, index) => {
+              {employees?.map((employee, index) => {
                 const id = employee.employee_number ?? employee.EmployeeNumber
                 return <option key={id ?? index} value={id}>{employeeLabel(employee)}</option>
               })}
             </select>
-            {employeeLoading && <p className="retention-muted">Loading employee insights…</p>}
+            <ReadError title="Unable to load employees" error={roster.error} retry={roster.retry} />
+            <ReadError title="Unable to load employee insights" error={profile.error} retry={profile.retry} />
+            {roster.loading && <p className="retention-muted">Loading employees...</p>}
+            {profile.loading && <p className="retention-muted">Loading employee insights…</p>}
             {selectedEmployeeRow && (
               <div className="retention-employee-chip">
                 <strong>Employee #{selectedEmployee}</strong>
@@ -221,10 +176,10 @@ function RetentionPlansPage() {
                         <input
                           type="checkbox"
                           checked={selectedActions.includes(item.recommended_action)}
-                          onChange={event => setSelectedActions(current =>
+                          onChange={event => setActionSelection(
                             event.target.checked
-                              ? [...current, item.recommended_action]
-                              : current.filter(action => action !== item.recommended_action)
+                              ? [...selectedActions, item.recommended_action]
+                              : selectedActions.filter(action => action !== item.recommended_action)
                           )}
                         />
                         <span><b>{item.priority} priority · {item.feature}</b><small>{item.recommended_action}</small></span>
@@ -237,7 +192,7 @@ function RetentionPlansPage() {
             <label htmlFor="retention-date">Target review date</label>
             <input id="retention-date" type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} />
             <label htmlFor="retention-notes">HR notes</label>
-            <textarea id="retention-notes" rows="3" value={notes} onChange={event => setNotes(event.target.value)} placeholder="Add context, agreed support or follow-up details…" />
+            <textarea id="retention-notes" maxLength={4000} rows="3" value={notes} onChange={event => setNotes(event.target.value)} placeholder="Add context, agreed support or follow-up details…" />
             <button className="retention-primary" type="submit" disabled={saving || !insight}>
               {saving ? 'Saving plan…' : 'Create Retention Plan'}
             </button>
@@ -250,20 +205,28 @@ function RetentionPlansPage() {
             <span className="retention-step">02</span>
           </div>
           <div className="retention-filters">
-            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search employee, department or role…" />
+            <input value={search} onChange={event => setSearch(event.target.value)} aria-label="Search employee, source, department or role" placeholder="Search saved plans…" />
             <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
               <option>All</option>
               {STATUS_OPTIONS.map(status => <option key={status}>{status}</option>)}
             </select>
           </div>
-          {loading ? <p className="retention-empty">Loading plans…</p> : plans.length === 0 ? (
+          <ReadError title="Unable to load plans" error={list.error} retry={list.retry} />
+          {list.error ? null : list.loading ? <p className="retention-empty">Loading plans…</p> : plans.length === 0 ? (
             <div className="retention-empty"><span>✧</span><strong>No retention plans yet</strong><p>Create a plan using an employee's AI recommendations. Saved plans will appear here.</p></div>
           ) : (
             <div className="retention-plan-list">
               {plans.map(plan => (
                 <article className="retention-plan-card" key={plan.id}>
                   <div className="retention-plan-top">
-                    <div><strong>Employee #{plan.employee_number}</strong><span>{plan.department} · {plan.job_role}</span></div>
+                    <div>
+                      <strong>
+                        {plan.source_type === 'Manual'
+                          ? `Manual Employee · Plan #${plan.id}`
+                          : `Employee #${plan.employee_number}`}
+                      </strong>
+                      <span>{plan.department} · {plan.job_role}</span>
+                   </div>
                     <span className={`retention-status ${plan.status.toLowerCase().replace(' ', '-')}`}>{plan.status}</span>
                   </div>
                   <div className="retention-plan-meta">
@@ -285,7 +248,7 @@ function RetentionPlansPage() {
                       <label>Target date</label>
                       <input type="date" value={plan.target_date || ''} onChange={event => updatePlan(plan.id, { target_date: event.target.value || null })} />
                       <label>HR notes</label>
-                      <textarea rows="3" defaultValue={plan.notes || ''} onBlur={event => {
+                      <textarea rows="3" maxLength={4000} defaultValue={plan.notes || ''} onBlur={event => {
                         if (event.target.value !== (plan.notes || '')) updatePlan(plan.id, { notes: event.target.value })
                       }} />
                       <div className="retention-saved-actions">
@@ -301,7 +264,7 @@ function RetentionPlansPage() {
           )}
         </section>
       </div>
-      <p className="retention-footer-note">Retention plans are internal decision-support records. AI risk estimates are not certainty and should not be used as the sole basis for employment decisions.</p>
+      <p className="retention-footer-note">Plans belong to the current workspace. Use fictional details only. Review every AI suggestion with a human before taking action.</p>
     </section>
   )
 }

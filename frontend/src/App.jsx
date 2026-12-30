@@ -1,34 +1,31 @@
-import PredictionHistoryPage from './PredictionHistoryPage'
-import RiskAnalyticsPage from './RiskAnalyticsPage'
-import ModelInsightsPage from './ModelInsightsPage'
-import RetentionPlansPage from './RetentionPlansPage'
-import { useState, useEffect } from 'react'
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts'
+import { api, currentSession } from './api'
+import { useConnection } from './useApi'
+import { usePlanRequest } from './usePlanRequest'
+import { Component, lazy, Suspense, useEffect, useState } from 'react'
+import WorkspaceDialog from './WorkspaceDialog'
 import './App.css'
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+const PredictionHistoryPage = lazy(() => import('./PredictionHistoryPage'))
+const RiskAnalyticsPage = lazy(() => import('./RiskAnalyticsPage'))
+const ModelInsightsPage = lazy(() => import('./ModelInsightsPage'))
+const RetentionPlansPage = lazy(() => import('./RetentionPlansPage'))
+const WhatIfSimulatorPage = lazy(() => import('./WhatIfSimulatorPage'))
+const EmployeeAnalyticsPage = lazy(() => import('./EmployeeAnalyticsPage'))
 
-
-function PredictionsPage() {
+function PredictionsPage({ onOpenRetentionPlans }) {
   const [formData, setFormData] = useState({})
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const planRequest = usePlanRequest()
+  const [selectedActions, setSelectedActions] = useState([])
+  const [targetDate, setTargetDate] = useState('')
+  const [notes, setNotes] = useState('')
+  const [historyWarning, setHistoryWarning] = useState('')
+  const [savingPlan, setSavingPlan] = useState(false)
+  const [planCreated, setPlanCreated] = useState(false)
+  const [planMessage, setPlanMessage] = useState('')
 
-  // Example values from the IBM HR Analytics benchmark dataset format.
-  // These are sample values for testing, not a real employee record.
   const sampleEmployee = {
     Age: 41,
     BusinessTravel: 'Travel_Rarely',
@@ -62,17 +59,27 @@ function PredictionsPage() {
     YearsWithCurrManager: 5,
   }
 
+  const resetPlanFields = () => {
+    planRequest.reset()
+    setSelectedActions([])
+    setTargetDate('')
+    setNotes('')
+    setPlanCreated(false)
+    setPlanMessage('')
+  }
+
   const handleLoadSample = () => {
     setFormData(sampleEmployee)
     setResult(null)
     setError('')
+    resetPlanFields()
   }
 
-  // Clear every input and remove any previous prediction.
   const handleClearForm = () => {
     setFormData({})
     setResult(null)
     setError('')
+    resetPlanFields()
   }
 
   const handleChange = (e) => {
@@ -85,60 +92,96 @@ function PredictionsPage() {
 
     setError('')
     setResult(null)
+    resetPlanFields()
   }
 
   const handlePredict = async (e) => {
     e.preventDefault()
+    if (loading || savingPlan) return
+    const workspace = currentSession()
     setLoading(true)
     setError('')
     setResult(null)
+    resetPlanFields()
+    setHistoryWarning('')
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/predict`, {
+      const data = await api('/api/predict', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       })
+      if (workspace !== currentSession()) return
+      setResult({ ...data, pending: true })
 
-      const data = await response.json()
+      // Show the score immediately. A slow history save must not delay SHAP.
+      const history = api('/api/history', {
+        method: 'POST',
+        body: JSON.stringify({
+          employee_data: formData,
+          prediction: data.prediction,
+          attrition_probability: data.attrition_probability,
+          threshold: data.threshold,
+        }),
+      }).catch(() => {
+        setHistoryWarning('Prediction succeeded. History save could not be confirmed. Check Prediction History before submitting again.')
+      })
 
-      if (!response.ok) {
-        const detail = Array.isArray(data.detail)
-          ? data.detail.map((item) => `${item.loc?.at(-1)}: ${item.msg}`).join(', ')
-          : data.detail
-        throw new Error(detail || 'Prediction failed. Please check the entered values.')
-      }
-
-      setResult(data)
-
-// Save successful prediction in SQLite
-try {
-  const saveResponse = await fetch(
-    `${API_BASE_URL}/api/history`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        employee_data: formData,
-        prediction: data.prediction,
-        attrition_probability: data.attrition_probability,
-        threshold: data.threshold,
-      }),
-    }
-  )
-
-  if (!saveResponse.ok) {
-    console.error('Prediction succeeded, but history could not be saved.')
-  }
-} catch (saveError) {
-  console.error('History saving error:', saveError)
-}
+      await Promise.all([history, loadRecommendations(data)])
     } catch (err) {
       setError(err.message || 'Unable to connect to the prediction server.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Retrying explanations only reads the existing prediction's inputs.
+  const loadRecommendations = async (prediction) => {
+    try {
+      const insights = await api('/api/insights/manual', {
+        method: 'POST',
+        body: JSON.stringify({ employee_data: formData }),
+      })
+      setResult({ ...prediction, ...insights, pending: false, insight_error: '' })
+      setSelectedActions((insights.retention_recommendations || []).map(item => item.recommended_action))
+    } catch (err) {
+      setResult({ ...prediction, pending: false, insight_error: err.message })
+    }
+  }
+
+  const retryRecommendations = async () => {
+    setLoading(true)
+    setResult({ ...result, pending: true })
+    try {
+      await loadRecommendations(result)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleCreateRetentionPlan = async () => {
+    if (!result || result.insight_error || savingPlan || planCreated) return
+
+    setSavingPlan(true)
+    setError('')
+    setPlanMessage('')
+
+    try {
+      const data = await api('/api/retention-plans/manual', {
+        method: 'POST',
+        body: planRequest.bodyFor({
+          employee_data: formData,
+          action_items: selectedActions,
+          target_date: targetDate || null,
+          notes,
+        }),
+      })
+      setPlanCreated(true)
+      setPlanMessage(`Retention plan #${data.id} saved successfully.`)
+
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingPlan(false)
     }
   }
 
@@ -148,11 +191,12 @@ try {
         <div>
           <p className="eyebrow">AI POWERED WORKFORCE INTELLIGENCE</p>
           <h2>Employee Attrition Prediction</h2>
-          <p>Enter the employee's work-related information to estimate attrition risk.</p>
+          <p>Use fictional inputs only. Predictions are saved to your current workspace.</p>
         </div>
       </div>
 
       <form onSubmit={handlePredict}>
+        <fieldset disabled={loading || savingPlan} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <div className="panel prediction-form">
           <div className="prediction-form-heading">
             <div>
@@ -285,313 +329,245 @@ try {
             {loading ? 'Analysing...' : 'Predict Attrition'}
           </button>
         </div>
+        </fieldset>
       </form>
 
-      {error && <div className="panel prediction-message prediction-error"><strong>Prediction Error</strong><p>{error}</p></div>}
+      {error && (
+        <div className="panel prediction-message prediction-error">
+          <strong>Request Error</strong>
+          <p>{error}</p>
+        </div>
+      )}
 
       {result && (
         <div className="panel prediction-result">
           <p className="eyebrow">MODEL ASSESSMENT</p>
           <h3>Prediction Result</h3>
-          <h2 className={result.prediction === 'Likely to Leave' ? 'red-text' : 'green-text'}>{result.prediction}</h2>
+          <h2 className={result.prediction === 'Likely to Leave' ? 'red-text' : 'green-text'}>
+            {result.prediction}
+          </h2>
+
           <div className="prediction-result-details">
-            <div><span>Estimated attrition probability</span><strong>{Number(result.attrition_probability).toFixed(2)}%</strong></div>
-            <div><span>Decision threshold</span><strong>{result.threshold}%</strong></div>
+            <div>
+              <span>Estimated attrition probability</span>
+              <strong>{Number(result.attrition_probability).toFixed(2)}%</strong>
+            </div>
+            <div>
+              <span>Decision threshold</span>
+              <strong>{result.threshold}%</strong>
+            </div>
           </div>
+
+          {historyWarning && <div role="alert" className="api-notice api-error">{historyWarning}</div>}
+
           <p>{result.message || 'This prediction is decision support only, not a final HR decision.'}</p>
-          <p className="analytics-disclaimer">This is a model estimate based on the information entered. It should not be used alone to make employment decisions.</p>
+
+          <p className="analytics-disclaimer">
+            This is a model estimate based on the information entered. It should not be used alone to make employment decisions.
+          </p>
+
+          <div className="retention-ai-box">
+            <div className="retention-ai-heading">
+              <span>AI RETENTION RECOMMENDATIONS</span>
+              <strong>{result.risk_level || '—'} Risk</strong>
+            </div>
+
+            {result.pending ? (
+              <p className="retention-muted" role="status">Preparing recommendations...</p>
+            ) : result.insight_error ? (
+              <div className="api-notice api-error" role="alert">
+                <div>
+                  <strong>Recommendations unavailable</strong>
+                  <p>{result.insight_error}</p>
+                </div>
+                <button type="button" disabled={loading} onClick={retryRecommendations}>
+                  Retry recommendations
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="retention-recommendations">
+                  <strong>Select actions for the retention plan</strong>
+
+                  {(result.retention_recommendations || []).length === 0 ? (
+                    <p className="retention-muted">
+                      No rule-based recommendations were generated for this employee.
+                      You can still create a plan and add HR notes.
+                    </p>
+                  ) : (
+                    result.retention_recommendations.map((item, index) => (
+                      <label className="retention-action" key={`${item.feature}-${index}`}>
+                        <input
+                          type="checkbox"
+                          disabled={savingPlan || planCreated}
+                          checked={selectedActions.includes(item.recommended_action)}
+                          onChange={(event) => {
+                            setSelectedActions(current =>
+                              event.target.checked
+                                ? [...current, item.recommended_action]
+                                : current.filter(action => action !== item.recommended_action)
+                            )
+                          }}
+                        />
+                        <span>
+                          <b>{item.priority} priority · {item.feature}</b>
+                          <small>{item.recommended_action}</small>
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
+
+                <div className="form-group">
+                  <label>Target review date</label>
+                  <input
+                    type="date"
+                    disabled={savingPlan || planCreated}
+                    value={targetDate}
+                    onChange={event => setTargetDate(event.target.value)}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>HR notes</label>
+                  <textarea
+                    rows="3"
+                    disabled={savingPlan || planCreated}
+                    maxLength={4000}
+                    value={notes}
+                    onChange={event => setNotes(event.target.value)}
+                    placeholder="Add context, agreed support or follow-up details..."
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  className="retention-primary"
+                  onClick={handleCreateRetentionPlan}
+                  disabled={savingPlan || planCreated}
+                >
+                  {savingPlan
+                    ? 'Saving plan...'
+                    : planCreated
+                      ? 'Retention Plan Created'
+                      : 'Create Retention Plan'}
+                </button>
+
+                {planMessage && (
+                  <p className="retention-muted">{planMessage}</p>
+                )}
+
+                {planCreated && (
+                  <button
+                    type="button"
+                    onClick={onOpenRetentionPlans}
+                  >
+                    View Retention Plans
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>
   )
 }
 
-function EmployeeAnalyticsPage() {
-  const [selectedDepartment, setSelectedDepartment] = useState('All')
-  const [analytics, setAnalytics] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
-  useEffect(() => {
-    async function fetchAnalytics() {
-      try {
-        setLoading(true)
-        setError('')
+const navigation = [
+  { name: 'Overview', icon: '◫' },
+  { name: 'Employee Analytics', icon: '♙' },
+  { name: 'Predictions', icon: '◎' },
+  { name: 'What-if Simulator', icon: '↗' },
+  { name: 'Retention Plans', icon: '✧' },
+  { name: 'Model Insights', icon: '⌘' },
+  { name: 'Prediction History', icon: '◷' },
+  { name: 'Risk Analytics', icon: '\u25F4' },
+]
 
-        const url =
-          `${API_BASE_URL}/api/analytics?department=${encodeURIComponent(selectedDepartment)}`
+function slug(page) {
+  return page.toLowerCase().replaceAll(' ', '-')
+}
 
-        const response = await fetch(url)
+function currentPage() {
+  return navigation.find(item => slug(item.name) === location.hash.slice(1))?.name || 'Overview'
+}
 
-        if (!response.ok) {
-          throw new Error('Unable to load employee analytics')
-        }
+function setActivePage(page) {
+  location.hash = slug(page)
+}
 
-        const data = await response.json()
-        setAnalytics(data)
-      } catch (err) {
-        setError(err.message)
-      } finally {
-        setLoading(false)
-      }
-    }
+function lockedOnReload() {
+  try {
+    return sessionStorage.getItem('retainai.private') === 'yes'
+  } catch {
+    return false
+  }
+}
 
-    fetchAnalytics()
-  }, [selectedDepartment])
+// A previously opened tab can refer to a chunk replaced by a later release.
+class PageBoundary extends Component {
+  state = { failed: false }
 
-  if (loading) {
-    return <div className="panel" style={{ padding: 24 }}>Loading employee analytics...</div>
+  static getDerivedStateFromError() {
+    return { failed: true }
   }
 
-  if (error) {
+  render() {
+    if (!this.state.failed) return this.props.children
     return (
-      <div className="panel" style={{ padding: 24 }}>
-        <h3>Unable to load analytics</h3>
-        <p>{error}</p>
-        <p>Check that your FastAPI backend is running.</p>
+      <div className="api-notice api-error" role="alert">
+        <p>This page could not load. Check your connection and reload to get the latest version.</p>
+        <button onClick={() => location.reload()}>Reload page</button>
       </div>
     )
   }
-
-  if (!analytics) return null
-
-  return (
-    <div className="employee-analytics">
-
-      <div className="analytics-intro">
-        <div>
-          <p className="eyebrow">WORKFORCE DATA EXPLORATION</p>
-          <h2>Employee Analytics</h2>
-          <p>Explore real employee distribution and workforce patterns.</p>
-        </div>
-
-        <select
-          value={selectedDepartment}
-          onChange={(e) => setSelectedDepartment(e.target.value)}
-          className="analytics-filter"
-        >
-          <option value="All">All Departments</option>
-          <option value="Research & Development">Research & Development</option>
-          <option value="Sales">Sales</option>
-          <option value="Human Resources">Human Resources</option>
-        </select>
-      </div>
-
-      <section className="analytics-summary">
-        <div className="panel analytics-stat">
-          <span>Total Employees</span>
-          <h2>{analytics.total_employees.toLocaleString()}</h2>
-        </div>
-
-        <div className="panel analytics-stat">
-          <span>Employees Stayed</span>
-          <h2 className="green-text">{analytics.stayed.toLocaleString()}</h2>
-        </div>
-
-        <div className="panel analytics-stat">
-          <span>Employees Left</span>
-          <h2 className="red-text">{analytics.left.toLocaleString()}</h2>
-        </div>
-      </section>
-
-      <section className="analytics-chart-grid">
-
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Department Distribution</h3>
-              <p>Employee count by department</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.department_distribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#64748b33" />
-                <XAxis dataKey="name" stroke="currentColor" />
-                <YAxis stroke="currentColor" />
-                <Tooltip />
-                <Bar
-                  dataKey="employees"
-                  fill="#8b7cff"
-                  radius={[8, 8, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Attrition Distribution</h3>
-              <p>Employees who stayed versus left</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={analytics.attrition_distribution}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={105}
-                  innerRadius={65}
-                  paddingAngle={4}
-                >
-                  <Cell fill="#24c99a" />
-                  <Cell fill="#fa6685" />
-                </Pie>
-                <Tooltip />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Job Satisfaction</h3>
-              <p>Employee count by satisfaction rating</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.job_satisfaction}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#64748b33" />
-                <XAxis dataKey="rating" stroke="currentColor" />
-                <YAxis stroke="currentColor" />
-                <Tooltip />
-                <Bar
-                  dataKey="employees"
-                  fill="#38bdf8"
-                  radius={[8, 8, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Work-Life Balance</h3>
-              <p>Employee count by work-life balance rating</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.work_life_balance}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#64748b33" />
-                <XAxis dataKey="rating" stroke="currentColor" />
-                <YAxis stroke="currentColor" />
-                <Tooltip />
-                <Bar
-                  dataKey="employees"
-                  fill="#b18cff"
-                  radius={[8, 8, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-        </div>
-
-        {/* ATTRITION BY DEPARTMENT */}
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Attrition by Department</h3>
-              <p>Comparison of employees who stayed and left</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.attrition_by_department}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#64748b33" />
-                <XAxis dataKey="name" stroke="currentColor" />
-                <YAxis stroke="currentColor" />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="Stayed" fill="#24c99a" />
-                <Bar dataKey="Left" fill="#fa6685" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* ATTRITION BY JOB ROLE */}
-        <div className="panel analytics-chart-panel">
-          <div className="panel-heading">
-            <div>
-              <h3>Attrition by Job Role</h3>
-              <p>Retention comparison across job roles</p>
-            </div>
-          </div>
-
-          <div className="rechart-area">
-            <ResponsiveContainer width="100%" height="100%">
-
-<BarChart
-  data={analytics.attrition_by_job_role}
-  layout="vertical"
-  margin={{ top: 5, right: 25, left: 25, bottom: 5 }}
->
-  <CartesianGrid strokeDasharray="3 3" stroke="#64748b33" />
-  <XAxis type="number" stroke="currentColor" />
-  <YAxis
-    type="category"
-    dataKey="name"
-    width={150}
-    stroke="currentColor"
-    fontSize={11}
-  />
-  <Tooltip />
-  <Legend />
-  <Bar dataKey="Stayed" fill="#24c99a" />
-  <Bar dataKey="Left" fill="#fa6685" />
-</BarChart>
-
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-      </section>
-
-
-      <p className="analytics-disclaimer">
-        Source: IBM HR Analytics benchmark dataset.
-        Attrition and satisfaction figures are descriptive statistics,
-        not predictions.
-      </p>
-
-    </div>
-  )
 }
 
 function App() {
-  const [activePage, setActivePage] = useState('Overview')
+  const [activePage, selectPage] = useState(currentPage)
   const [darkMode, setDarkMode] = useState(true)
+  const [account, showAccount] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [locked, setLocked] = useState(lockedOnReload)
 
-  const navigation = [
-    { name: 'Overview', icon: '◫' },
-    { name: 'Employee Analytics', icon: '♙' },
-    { name: 'Predictions', icon: '◎' },
-    { name: 'Retention Plans', icon: '✧' },
-    { name: 'Model Insights', icon: '⌘' },
-    { name: 'Prediction History', icon: '◷' },
-    { name: 'Risk Analytics', icon: '?' },
-  ]
+  useEffect(() => {
+    const navigate = () => selectPage(currentPage())
+    function updateWorkspace() {
+      const authenticated = Boolean(currentSession())
+      setSignedIn(authenticated)
+      setLocked(!authenticated)
+      try {
+        sessionStorage.setItem('retainai.private', authenticated ? 'yes' : 'no')
+      } catch { /* Storage can be disabled. No credential is persisted. */ }
+    }
+    window.addEventListener('hashchange', navigate)
+    window.addEventListener('workspacechange', updateWorkspace)
+    return () => {
+      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('workspacechange', updateWorkspace)
+    }
+  }, [])
+
+  function closeAccount() {
+    setLocked(false)
+    showAccount(false)
+    if (!currentSession()) {
+      try { sessionStorage.removeItem('retainai.private') } catch { /* Storage disabled. */ }
+    }
+  }
+
+  const { status, check } = useConnection()
+  const connected = status === 'Online'
+  const unavailable = status === 'Unavailable' || status === 'Offline'
 
   return (
-    <div className={darkMode ? 'app dark' : 'app light'}>
+    <div className={darkMode ? 'app dark' : 'app light'} data-connection={status}>
+
+      {(account || locked) && (
+        <WorkspaceDialog signedIn={signedIn} locked={locked} onClose={closeAccount} />
+      )}
 
       {/* SIDEBAR */}
       <aside className="sidebar">
@@ -615,6 +591,9 @@ function App() {
           {navigation.map((item) => (
             <button
               key={item.name}
+              aria-label={item.name}
+              aria-current={activePage === item.name ? 'page' : undefined}
+              title={item.name}
               className={`nav-item ${activePage === item.name ? 'active' : ''}`}
               onClick={() => setActivePage(item.name)}
             >
@@ -631,19 +610,19 @@ function App() {
           <div className="system-status">
             <span className="status-dot"></span>
             <div>
-              <strong>AI Engine Online</strong>
-              <small>System operational</small>
+              <strong>AI Engine {status}</strong>
+              <small>{connected ? 'API connected' : unavailable ? 'Connection interrupted' : 'Checking server'}</small>
             </div>
           </div>
 
-          <div className="profile">
+          <button className="profile" onClick={() => showAccount(true)}>
             <div className="avatar">HR</div>
             <div className="profile-info">
-              <strong>HR Administrator</strong>
-              <small>Workspace account</small>
+              <strong>{signedIn ? 'Passkey workspace' : 'Demo workspace'}</strong>
+              <small>{signedIn ? 'Manage session' : 'Sign in with a passkey'}</small>
             </div>
             <span className="profile-menu">•••</span>
-          </div>
+          </button>
         </div>
 
       </aside>
@@ -659,22 +638,45 @@ function App() {
 
           <div className="topbar-actions">
             <span className="live-indicator">
-              <span></span> LIVE DASHBOARD
+              <span></span> {connected ? 'LIVE DASHBOARD' : status.toUpperCase()}
             </span>
 
             <button
               className="theme-button"
               onClick={() => setDarkMode(!darkMode)}
               title="Toggle theme"
+              aria-label="Toggle theme" aria-pressed={darkMode}
             >
               {darkMode ? '☀' : '☾'}
             </button>
 
-            <div className="top-avatar">HR</div>
+            <button className="top-avatar" onClick={() => showAccount(true)}
+              title="Workspace and sign-in" aria-label="Workspace and sign-in">{signedIn ? 'Me' : 'HR'}</button>
           </div>
         </header>
 
-        {activePage === 'Overview' ? (
+        {status === 'Connecting' && (
+          <div className="api-notice" role="status">
+            <span className="api-spinner" aria-hidden="true" />
+            <div>
+              <strong>Connecting to the AI engine</strong>
+              <p>The server may be waking up. This can take about two minutes.</p>
+            </div>
+          </div>
+        )}
+        {unavailable && (
+          <div className="api-notice api-error" role="status">
+            <div>
+              <strong>{status === 'Offline' ? 'You are offline' : 'Server connection interrupted'}</strong>
+              <p>Check your connection. Checking the server again will not repeat any saves.</p>
+            </div>
+            <button type="button" onClick={check}>Check connection</button>
+          </div>
+        )}
+
+        <PageBoundary key={activePage}>
+        <Suspense key={signedIn ? 'private' : 'demo'} fallback={<p role="status">Loading dashboard...</p>}>
+        {!locked && (activePage === 'Overview' ? (
 
           <>
             {/* WELCOME SECTION */}
@@ -841,7 +843,7 @@ function App() {
                     <h3>Model Information</h3>
                     <p>Current prediction engine</p>
                   </div>
-                  <span className="online-tag">ONLINE</span>
+                  <span className="online-tag">{status.toUpperCase()}</span>
                 </div>
 
                 <div className="model-details">
@@ -874,7 +876,11 @@ function App() {
 
         ) : activePage === 'Predictions' ? (
 
-          <PredictionsPage />
+          <PredictionsPage onOpenRetentionPlans={() => setActivePage('Retention Plans')} />
+
+        ) : activePage === 'What-if Simulator' ? (
+
+          <WhatIfSimulatorPage status={status} />
 
         ) : activePage === 'Model Insights' ? (
 
@@ -888,23 +894,11 @@ function App() {
 
           <RiskAnalyticsPage />
 
-        ) : activePage === 'Retention Plans' ? (
-
-          <RetentionPlansPage />
-
         ) : (
-
-          <section className="coming-soon panel">
-            <div className="coming-icon">✧</div>
-            <p className="eyebrow">RETAINAI WORKSPACE</p>
-            <h2>{activePage}</h2>
-            <p>This section is being prepared. We'll connect it to the AI backend as we build the application.</p>
-            <button onClick={() => setActivePage('Overview')}>
-              Back to Overview
-            </button>
-          </section>
-
-        )}
+          <RetentionPlansPage />
+        ))}
+        </Suspense>
+        </PageBoundary>
 
       </main>
     </div>

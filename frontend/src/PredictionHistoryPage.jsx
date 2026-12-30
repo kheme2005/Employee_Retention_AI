@@ -1,8 +1,7 @@
-
-import { useCallback, useEffect, useState } from 'react'
-
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
-const API_URL = `${API_BASE_URL}/api/history`
+import { api } from './api'
+import { useApiRead } from './useApi'
+import ReadError from './ReadError'
+import { useState } from 'react'
 
 const formatDate = (dateValue) => {
   if (!dateValue) return 'Date unavailable'
@@ -52,48 +51,22 @@ const formatLabel = (key) => {
 }
 
 const escapeCSV = (value) => {
-  const text = String(value ?? '')
+  const raw = String(value ?? '')
+  const text = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw
   return `"${text.replace(/"/g, '""')}"`
 }
 
 function PredictionHistoryPage() {
-  const [records, setRecords] = useState([])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [clearing, setClearing] = useState(false)
 
-  const loadHistory = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError('')
-
-      const params = new URLSearchParams({
-        search,
-        prediction: filter,
-      })
-
-      const response = await fetch(`${API_URL}?${params}`)
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.detail || 'Unable to load prediction history')
-      }
-
-      setRecords(data.records || [])
-    } catch (err) {
-      setError(err.message || 'Something went wrong')
-    } finally {
-      setLoading(false)
-    }
-  }, [search, filter])
-
-  useEffect(() => {
-    loadHistory()
-  }, [loadHistory])
+  const params = new URLSearchParams({ search, prediction: filter })
+  const { data, loading, error: readError, retry: loadHistory } = useApiRead(`/api/history?${params}`, 150)
+  const records = data?.records || []
 
   const deleteRecord = async (id) => {
     const confirmed = window.confirm(
@@ -106,17 +79,8 @@ function PredictionHistoryPage() {
       setDeletingId(id)
       setError('')
 
-      const response = await fetch(`${API_URL}/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Unable to delete this record')
-      }
-
-      setRecords(previous =>
-        previous.filter(record => record.id !== id)
-      )
+      await api(`/api/history/${id}`, { method: 'DELETE' })
+      loadHistory()
 
       if (selectedRecord?.id === id) {
         setSelectedRecord(null)
@@ -132,7 +96,7 @@ function PredictionHistoryPage() {
     if (records.length === 0) return
 
     const confirmed = window.confirm(
-      'This will permanently delete all prediction history. Continue?'
+      'This will clear all history for this workspace, including records hidden by filters. Continue?'
     )
 
     if (!confirmed) return
@@ -141,15 +105,8 @@ function PredictionHistoryPage() {
       setClearing(true)
       setError('')
 
-      const response = await fetch(API_URL, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Unable to clear prediction history')
-      }
-
-      setRecords([])
+      await api('/api/history', { method: 'DELETE' })
+      loadHistory()
       setSelectedRecord(null)
     } catch (err) {
       setError(err.message)
@@ -230,14 +187,14 @@ function PredictionHistoryPage() {
           <p className="eyebrow">WORKFORCE INTELLIGENCE</p>
           <h2>Prediction History</h2>
           <p>
-            Review, search and manage previously generated AI predictions.
+            Review and export predictions saved in this workspace. Use fictional data only.
           </p>
         </div>
 
         <div className="history-actions">
           <button
             className="history-refresh"
-            onClick={loadHistory}
+            onClick={() => { setError(''); loadHistory() }}
             disabled={loading}
           >
             {loading ? 'Refreshing...' : '↻ Refresh'}
@@ -270,7 +227,7 @@ function PredictionHistoryPage() {
             <span>Total Predictions</span>
             <span className="history-stat-icon purple">▤</span>
           </div>
-          <h2>{records.length}</h2>
+          <h2>{data ? records.length : '--'}</h2>
           <small>Records matching current filters</small>
         </div>
 
@@ -279,7 +236,7 @@ function PredictionHistoryPage() {
             <span>Likely to Leave</span>
             <span className="history-stat-icon red">↗</span>
           </div>
-          <h2 className="red-text">{leaving}</h2>
+          <h2 className="red-text">{data ? leaving : '--'}</h2>
           <small>Predicted attrition cases</small>
         </div>
 
@@ -288,7 +245,7 @@ function PredictionHistoryPage() {
             <span>Likely to Stay</span>
             <span className="history-stat-icon green">✓</span>
           </div>
-          <h2 className="green-text">{staying}</h2>
+          <h2 className="green-text">{data ? staying : '--'}</h2>
           <small>Predicted retention cases</small>
         </div>
 
@@ -305,7 +262,7 @@ function PredictionHistoryPage() {
           </div>
 
           <span className="history-record-count">
-            {records.length} records
+            {data ? records.length : '--'} records
           </span>
         </div>
 
@@ -334,14 +291,15 @@ function PredictionHistoryPage() {
 
         </div>
 
+        <ReadError title="Unable to load history" error={readError} retry={loadHistory} />
         {error && (
           <div className="history-error">
             <span>{error}</span>
-            <button onClick={loadHistory}>Try Again</button>
+            <button onClick={() => { setError(''); loadHistory() }}>Refresh history</button>
           </div>
         )}
 
-        {loading ? (
+        {readError ? null : loading ? (
 
           <div className="history-loading">
             <div className="history-spinner"></div>

@@ -1,5 +1,7 @@
-﻿
-import { useEffect, useState } from 'react'
+import { useApiRead } from './useApi'
+import ReadError from './ReadError'
+
+import { useState } from 'react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -12,58 +14,19 @@ import {
   ReferenceLine
 } from 'recharts'
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-).replace(/\/$/, '')
-
 export default function ModelInsightsPage() {
-  const [summary, setSummary] = useState(null)
+  const { data: summary, loading, error, retry } = useApiRead('/api/insights/summary')
   const [employeeNumber, setEmployeeNumber] = useState('')
-  const [employee, setEmployee] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [employeeLoading, setEmployeeLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [employeeError, setEmployeeError] = useState('')
+  const [submitted, setSubmitted] = useState('')
+  const {
+    data: employee, loading: employeeLoading, error: employeeError, retry: retryEmployee,
+  } = useApiRead(submitted ? `/api/insights/employee/${encodeURIComponent(submitted)}` : null)
 
-  useEffect(() => {
-    fetch(`${API_BASE_URL}/api/insights/summary`)
-      .then(async response => {
-        if (!response.ok) {
-          throw new Error('Could not load model insights.')
-        }
-        return response.json()
-      })
-      .then(setSummary)
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [])
-
-  async function explainEmployee(event) {
+  function explainEmployee(event) {
     event.preventDefault()
-
-    if (!employeeNumber.trim()) return
-
-    setEmployeeLoading(true)
-    setEmployeeError('')
-    setEmployee(null)
-
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/insights/employee/${encodeURIComponent(employeeNumber)}`
-      )
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.detail || 'Employee lookup failed.')
-      }
-
-      setEmployee(data)
-    } catch (err) {
-      setEmployeeError(err.message)
-    } finally {
-      setEmployeeLoading(false)
-    }
+    const number = employeeNumber.trim()
+    if (number === submitted) retryEmployee()
+    else setSubmitted(number)
   }
 
   function formatFeature(value) {
@@ -113,7 +76,7 @@ export default function ModelInsightsPage() {
         </div>
       )}
 
-      {error && <div className="mi-error">{error}</div>}
+      <ReadError title="Unable to load model insights" error={error} retry={retry} />
 
       {/* GLOBAL INSIGHTS */}
       {summary && (
@@ -195,7 +158,7 @@ export default function ModelInsightsPage() {
                     name="Importance"
                     radius={[0, 5, 5, 0]}
                   >
-                    {globalData.map((item, index) => (
+                    {globalData.map(item => (
                       <Cell
                         key={item.feature}
                         fill={
@@ -240,7 +203,7 @@ export default function ModelInsightsPage() {
             min="1"
             placeholder="Enter Employee Number"
             value={employeeNumber}
-            onChange={event => setEmployeeNumber(event.target.value)}
+            onChange={event => { setEmployeeNumber(event.target.value); setSubmitted('') }}
           />
 
           <button

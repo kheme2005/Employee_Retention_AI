@@ -18,12 +18,20 @@ button {
 }
 
 .app {
+  --text-h: var(--text);
+  --text-primary: var(--text);
+  --text-secondary: var(--muted);
+  --text-muted: var(--muted);
+  --border-color: var(--border);
+  --card-bg: var(--panel);
+  --input-bg: var(--bg);
   min-height: 100vh;
   display: flex;
   transition: background 0.3s, color 0.3s;
 }
 
 .app.dark {
+  color-scheme: dark;
   --bg: #090d18;
   --sidebar: #0d1220;
   --panel: #111827;
@@ -40,6 +48,7 @@ button {
 }
 
 .app.light {
+  color-scheme: light;
   --bg: #f4f6fb;
   --sidebar: #ffffff;
   --panel: #ffffff;
@@ -2716,3 +2725,350 @@ button {
     align-items: flex-start;
   }
 }
+
+/* ==========================================
+   PREDICTION RESULT - RETENTION PLAN STYLING
+========================================== */
+
+/* Result content alignment */
+.prediction-page .prediction-result {
+  text-align: left;
+}
+
+.prediction-page .prediction-result > h3,
+.prediction-page .prediction-result > h2,
+.prediction-page .prediction-result > p {
+  text-align: center;
+}
+
+/* Probability and threshold details */
+.prediction-page .prediction-result-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+
+.prediction-page .prediction-result-details > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-align: center;
+}
+
+/* Retention recommendation container */
+.prediction-page .retention-ai-box {
+  width: 100%;
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-hover);
+  box-sizing: border-box;
+}
+
+.prediction-page .retention-ai-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.prediction-page .retention-ai-heading span {
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.prediction-page .retention-ai-heading strong {
+  color: #f5b942;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Recommendation list */
+.prediction-page .retention-recommendations {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-bottom: 22px;
+}
+
+.prediction-page .retention-recommendations > strong {
+  display: block;
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.prediction-page .retention-action {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 15px 4px;
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+  cursor: pointer;
+  text-align: left;
+}
+
+.prediction-page .retention-action input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 3px 0 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.prediction-page .retention-action span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  text-align: left;
+}
+
+.prediction-page .retention-action b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.prediction-page .retention-action small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+/* Target date and HR notes */
+.prediction-page .retention-ai-box .form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  width: 100%;
+  margin: 18px 0;
+}
+
+.prediction-page .retention-ai-box .form-group label {
+  display: block;
+  width: 100%;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.prediction-page .retention-ai-box .form-group input[type="date"],
+.prediction-page .retention-ai-box .form-group textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.prediction-page .retention-ai-box .form-group input[type="date"] {
+  min-height: 44px;
+  color-scheme: dark;
+}
+
+.app.light .prediction-page .retention-ai-box .form-group input[type="date"] {
+  color-scheme: light;
+}
+
+.prediction-page .retention-ai-box .form-group textarea {
+  min-height: 100px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.prediction-page .retention-ai-box .form-group input:focus,
+.prediction-page .retention-ai-box .form-group textarea:focus {
+  outline: none;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.15);
+}
+
+/* Create plan button */
+.prediction-page .retention-ai-box .retention-primary {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 20px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.prediction-page .retention-ai-box .retention-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Mobile layout */
+@media (max-width: 700px) {
+  .prediction-page .prediction-result-details {
+    grid-template-columns: 1fr;
+  }
+
+  .prediction-page .retention-ai-box {
+    padding: 14px;
+  }
+
+  .prediction-page .retention-ai-heading {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    align-items: flex-start;
+  }
+}
+
+/* Connection state follows the API while the workspace remains interactive. */
+.app { --connection: var(--green); }
+.app[data-connection="Checking"],
+.app[data-connection="Connecting"] { --connection: var(--purple); }
+.app[data-connection="Offline"],
+.app[data-connection="Unavailable"] { --connection: var(--red); }
+
+.status-dot,
+.live-indicator span {
+  background: var(--connection);
+  box-shadow: 0 0 9px var(--connection);
+}
+
+.live-indicator,
+.online-tag { color: var(--connection); }
+.online-tag { background: color-mix(in srgb, var(--connection) 11%, transparent); }
+
+.api-notice {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  margin: 12px 0 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--purple);
+  color: var(--text);
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.api-notice > div { flex: 1 1 220px; }
+.api-notice p { font-size: 12px; margin: 3px 0 0; }
+.api-notice.api-error { border-left-color: var(--red); }
+.api-notice button {
+  border: 1px solid var(--purple);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--panel-hover);
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.api-notice button:hover { border-color: var(--cyan); }
+.api-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border);
+  border-top-color: var(--cyan);
+  border-right-color: var(--purple);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .api-spinner { animation: api-spin 1s linear infinite; }
+}
+@keyframes api-spin { to { transform: rotate(360deg); } }
+
+.app.light .prediction-page .retention-ai-heading strong,
+.app.light .retention-status { color: #875213; }
+.app.light .retention-status.in-progress { color: #24579b; }
+.app.light .retention-status.completed,
+.app.light .retention-alert.success { color: #08724f; }
+.app.light .retention-alert.error { color: #b32444; }
+.app.light .retention-ai-heading span,
+.app.light .retention-eyebrow { color: #6943bd; }
+.app .sim-status { color: var(--connection); }
+.app .sim-status-dot { background: var(--connection); box-shadow: 0 0 10px var(--connection); }
+.retention-action span, .retention-saved-actions, .retention-plan-top { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .retention-plan-top, .retention-plan-actions { flex-wrap: wrap; }
+  .prediction-page .prediction-result { padding: 16px; }
+  .prediction-page .retention-ai-box { overflow-wrap: anywhere; }
+  .sim-delta > strong { overflow-wrap: anywhere; }
+}
+
+/* Keep the feature labels and data axis readable inside narrow chart cards. */
+.mi-chart, .rechart-area { overflow-x: auto; }
+.mi-chart > .recharts-responsive-container { min-width: 410px !important; }
+.rechart-area > .recharts-responsive-container { min-width: 345px !important; }
+.mi-result-header { flex-wrap: wrap; }
+.mi-result, .mi-individual { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .mi-result-header { justify-content: center; }
+  .retention-heading-mark { display: none; }
+  .retention-plan-top { flex-wrap: wrap; }
+  .retention-plan-top > div { min-width: 0; }
+  .retention-filters input { text-overflow: ellipsis; }
+}
+
+/* Account actions reuse the dashboard's profile and avatar. */
+button.profile {
+  width: 100%;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  color: var(--text);
+}
+
+button.top-avatar {
+  border: 1px solid var(--border);
+}
+
+.account-dialog {
+  margin: auto;
+  width: min(408px, 92vw);
+  padding: 24px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.account-dialog::backdrop { background: #07091bb8; }
+.account-dialog h2 { font-size: 22px; }
+.account-dialog p { margin: 12px 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.account-dialog [role="alert"] { color: var(--red); }
+.account-dialog fieldset { display: grid; gap: 8px; border: none; }
+.account-dialog button {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--panel-hover);
+}
+.account-dialog button:first-child { background: #6940d4; color: white; }
+.account-dialog button:disabled { cursor: progress; opacity: 0.65; }
