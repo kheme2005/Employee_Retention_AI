@@ -47,15 +47,15 @@ export function Fields({ data, change, step }) {
           },
           'aria-invalid': !!errors[k],
           'aria-describedby': errors[k] ? 'error-' + k : undefined,
-          onInput: () => flag((old) => ({ ...old, [k]: '' })),
           name: k,
           required: true,
           value: data[k] ?? '',
-          onChange: (e) =>
-            change({
-              ...data,
-              [k]: f.enum || e.target.value === '' ? e.target.value : Number(e.target.value),
-            }),
+          onChange: (e) => {
+            // Clear validation alongside the value. Rendering on input can reset a select before change.
+            const raw = e.currentTarget.value
+            change({ ...data, [k]: f.enum || raw === '' ? raw : Number(raw) })
+            if (errors[k]) flag((old) => ({ ...old, [k]: '' }))
+          },
         }
         return (
           <label key={k} title={pretty(k)}>

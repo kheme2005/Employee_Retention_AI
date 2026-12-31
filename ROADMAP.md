@@ -17,6 +17,7 @@
 - [x] Owner authorized the coordinated release. Restored and verified the fresh backup and migrated only the isolated v1.1 target.
 - [x] Verified hosted backup, restore, migration and CORS. Released the backend first and verified all 18 dashboard routes on the production domain.
 - [ ] Confirm production email delivery, interactive login and cross-site session behavior.
+- [x] Verify native dropdown selections and validation in Predictions and the employee editor in isolated Chrome.
 
 ### Future release and rollback
 

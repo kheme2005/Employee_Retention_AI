@@ -271,3 +271,7 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 - Published fe4db44 on the feature branch with Vercel Git builds held and a separate Render database variable. Linux CI passed after isolating the PostgreSQL socket in c2a3cd2.
 - Froze writes to retainai-live-v2 and confirmed the source matched the restore before switching. Render serves c2a3cd2 and Vercel serves b1b02b7. Keep the source frozen. Preserve any new v1.1 writes and reconcile them before a coordinated rollback.
 - Both main checks passed. Verified 18 guest routes, desktop and mobile navigation, live prediction and explanations, scenario comparisons, file downloads and the Google button. Rechecked the original history records after cutover. Interactive account verification is tracked in V1_1_PROGRESS.md.
+
+### 31 December 2026 · Prediction dropdown correction
+
+- Reproduced a native Chrome selection reverting between input and change in the deployed form. Moved validation updates into the same handler as value changes. The disposable Chrome test uses native keys for empty and prefilled predictions, missing-field errors, step navigation and the employee editor. Targeted Chrome, lint and build passed.
