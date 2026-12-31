@@ -1,3 +1,4 @@
 {
+  "git": { "deploymentEnabled": false },
   "ignoreCommand": "git log -1 --format=%s | grep -Fq '[skip vercel]' && git diff --quiet HEAD^ HEAD -- ':(top,exclude)README.md' ':(top,exclude)PROJECT_HISTORY.md' ':(top,exclude)ROADMAP.md' ':(top,exclude)AGENTS.md' ':(top,exclude)frontend/vercel.json'"
 }

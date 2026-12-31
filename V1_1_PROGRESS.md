@@ -1,0 +1,94 @@
+# RetainAI v1.1 · local review · 31 December 2026
+
+**Branch** `feature/retainai-v1.1` in Employee_Retention_AI, based on 29ca2c8. The owner authorized coordinated release to the existing free services on 31 December 2026.
+
+**Release status** See the latest release entry below. Earlier local-only restrictions describe previous checkpoints. The temporary external tunnel is stopped.
+
+## Completed stages and files
+
+1. Verified Git state and protected main. Captured baseline on all eight original routes.
+2. Added Inter and Lucide through frontend/package.json and lockfile. Shared layout in App.jsx, App.css, Kit.jsx, Charts.jsx, Fields.jsx and work.js.
+3. Extended backend/database.py, workspace_schema.py, access.py, passkeys.py, main.py, history.py, retention.py, scoring.py, insights.py and requirements.txt. Updated frontend/src/api.js, main.jsx and WorkspaceDialog.jsx. Existing challenges stay in memory, expiring session digests persist.
+4. Added workforce.py, sheets.py, Employees.jsx and ImportPage.jsx. Owner checks, validation, data limits, batched writes, transient processing counts, optional snapshots and exports.
+5. Added Overview.jsx and upgraded EmployeeAnalyticsPage.jsx and RiskAnalyticsPage.jsx for the selected workforce.
+6. Extracted Predictions.jsx and extended ModelInsightsPage.jsx and WhatIfSimulatorPage.jsx. Added followups.py for scenarios and outcomes.
+7. Added evaluation.py and Performance.jsx for frozen model evaluation. Held-out F1 0.461538 and AUC 0.800413 match saved results.
+8. Updated RetentionPlansPage.jsx and added PlanForm.jsx and Outcomes.jsx for list, board, actions and reviews.
+9. Extended PredictionHistoryPage.jsx and added Reports.jsx. Filtered selection, confirmed deletion and CSV, Excel and PDF.
+10. Responsive themes, navigation, dialogs, local font, keyboard search, retry controls and chart downloads. Standalone v1.0 page CSS files remain unused.
+11. Updated tests/run_browser.py, browser_check.cjs and test_retention_plans.py. Added tests/visual.cjs and workforce_checks.py. Corrected readiness order, font entry point, UI test selectors and batch request bound during integration.
+12. Added backend/local_preview.py. Review storage is ignored test-results/preview/v11-review.sqlite3. Local API at localhost:8000, Vite at localhost:5173. Updated AGENTS.md, README.md, PROJECT_HISTORY.md and ROADMAP.md.
+
+## Verified locally
+
+- Backend and tests compilation, pip check, installed frontend dependency tree, eight Node request tests, ESLint, Vite production build and Git whitespace checks passed.
+- Isolated consistency runner passed 1,470 unchanged simulations with zero unexpected difference and risk counts 262 High, 693 Medium and 515 Low. No changes to data, models, original app, training code or saved reports.
+- Five workspace HTTP test groups passed. SQLite and disposable loopback PostgreSQL passed fresh and legacy migration, repeat runs, rollback, ownership, concurrent plan retries, lifecycle, validation, workbook rejection, 1,470 CSV imports, all batch score comparisons, archived links, outcomes, session module reload and revocation. PostgreSQL copy/restore matched all application tables. The optional pypdf check ran with the PostgreSQL harness and parsed multiple pages.
+- Chrome workflows passed manual prediction and plan, benchmark plan, all statuses at 1440/390/320, virtual passkey, Excel upload, batch history, risk, SHAP, three scenarios and limit, saved scenario after reload, editing a long fictional name, archive/restore, outcome, PDF and CSV, workspace separation, sign-out, login, offline/reconnect and independent retry after failed history and SHAP.
+- Chrome layout sweep checked 15 pages × two themes × eight widths. See ignored test-results/before and test-results/after. The sweep used benchmark and empty states. Separate interaction tests covered populated records. Local preview check exercised keyboard search, back/forward and refresh with loopback-only requests.
+
+## Review boundaries
+
+No physical passkey, hosted cross-site cookie, cloud latency, full accessibility audit, production migration or deployment checks. Workload tests used synthetic and benchmark data. Browser pagination and limited recent activity feeds are for demonstration scale. Check README limits. Additional approval is required for any release. Follow the backup, migration, verification and rollback plan in ROADMAP.md. Include the new files when preparing a future reviewed change set.
+
+## 31 December · Incremental review enhancements
+
+Confirmed existing feature branch and uncommitted checkpoint. Installed argon2-cffi, google-auth and email-validator. Added migration 002, account parent keys, activity feed and snapshot queries. Google and mail settings absent. Next complete authentication, policy integration and UI, then test both disposable databases.
+
+Added email codes, password and Google handlers, account linking, revocation, request limits, activity writes and workspace policies across scoring, SHAP, simulation, history and plans. API import/OpenAPI succeeded. Next exercise isolated auth and threshold tests and integrate public and dashboard pages.
+
+Targeted tests/test_review.py passed 4 cases. Connected landing, sign-in, registration, recovery, method management, guest entry, onboarding, guide, activity, trends and threshold settings. Added checks-only GitHub Actions workflow. Next capture demo previews and verify new interfaces with Chrome, then integrated regression.
+
+Chrome checked 9 screens at 360 and 1440 in both themes, onboarding and policy persistence. Captured benchmark previews as frontend/public/overview-{dark,light}.png. Consolidated regression started for the new schema, auth, activity and thresholds including synthetic email delivery. Next resolve any failures, update rollout notes and start isolated preview.
+
+Integrated verification passed. Four review tests, five workspace tests, 1,470 unchanged simulation checks, SQLite and temporary PostgreSQL with 1,470 imports and bulk comparisons each, custom bands, isolation, migration rollback, PostgreSQL restore and PDF parsing passed. Eight Node checks, pip check, compilation, ESLint, production build, Chrome workflows including the temporary mailbox, and all 36 review layouts passed. Next back up the dedicated preview, start localhost and verify the running UI. No hosted tests or changes.
+
+**Final local checkpoint** The original preview on ports 5173 and 8000 still used the older API. Left those processes and their SQLite file untouched. Started the enhanced UI on localhost:5174 with a separate Vite cache and the API on localhost:8001 using backend.local_preview --additional and ignored test-results/preview/v11-additional.sqlite3. Both endpoints returned 200. Chrome reached Explore Demo and 1,470 profiles with zero external requests or page errors. Checked the launcher syntax, Vite config lint and production build after the port change. Updated README, ROADMAP and PROJECT_HISTORY.
+
+Guest and passkeys are available. Real Google and email flows need GOOGLE_CLIENT_ID with approved JavaScript origins and consent, plus SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM with allowed outbound delivery. See README for ports and setup. No real provider, physical passkey, hosted CI or deployment checks. Existing models, datasets and Streamlit are unchanged. Next action is owner review at http://localhost:5174/ and explicit approval before any release. No need to repeat the regression for this checkpoint.
+
+
+## Local Google and Brevo integration · 31 December 2026
+
+
+Created the ignored backend/.env.local without overwriting existing files. Verified the example is visible and the private file ignored. Owner supplies provider values and confirms the single allowed local inbox in that file. Next implement delivery and authentication protections.
+
+
+Implemented backend/auth_mail.py, local review-only settings, Google client and nonce binding, bounded verification, Brevo HTTPS, opt-in SMTP, plain and HTML mail, keyed one-time code digests, resend cooldown and reset notices. Python compilation passed. No provider values detected yet. Next wire forms, email routes and targeted tests.
+
+
+Connected verification and reset links, existing code entry, resend countdown, generic service warnings and bounded Google SDK loading. ESLint and production build passed. Next check the isolated authentication scenario and provider handling.
+
+
+Seven targeted Python tests passed including signed Google fixtures with simulated public keys, session isolation, invalid claims, logout, resend, expiry, failure cleanup, transport errors and SMTP selection. Chrome FLOW=email passed the guest, registration, both email links, reload, passkey linking, revoke, reset and login path with a synthetic inbox. Next launch only ports 5174 and 8001 and check local readiness. No real email or login yet.
+
+
+Google Chrome fixture passed registration, login and revocation. Public client ID filtering passed its focused test. Both enhanced preview services responded on 5174 and 8001 after the dedicated SQLite backup and final API refresh. The provider endpoint reported both unconfigured. Next manually fill backend/.env.local and reload without restarting. Register with the approved inbox, verify the code, link Google from My Account if using the same address, then sign out and sign in with Google. Check real reset, resend and confirmation email. No real messages, external account tests or production changes performed.
+
+
+Live verification on localhost:5174 and 8001. Owner confirmed receipt and completed email verification. Google initially rejected the suppressed origin. Scoped the referrer policy to the Google control in Auth.jsx, verified the real Google button changed from HTTP 400 to 200 and checked the changed file with ESLint. Confirmed Google linking, logout and fresh Google login to the same verified private workspace via local security events. Next confirm recovery delivery, resend and reset notice only. No hosted app changes.
+
+
+Real recovery verification complete. The owner confirmed receipt of the recovery, replacement code and password-change messages at the approved inbox. Local storage confirmed the completed reset, revoked session, consumed challenge and preserved Google link. The resend was confirmed by inbox receipt. No credentials or identifiers recorded. Stop at local review.
+
+
+## Final polish · UI and functional review
+
+
+External review tunnel and isolated server stopped using Stop-Review.ps1. Browser-local review dates, simulator display and stale-result handling, forms, profiles, navigation, onboarding, analytics, retention and exports are implemented. Six presentation unit tests, lint, build, new disposable Chrome polish flows and four layout combinations (360/1440, both themes) passed. Parsed CSV, Excel and PDF scores matched. Remaining work is wrapping long plan names, reviewing related presentation details, verifying only affected changes and loading the new API metadata on localhost:8001.
+
+
+Long plan names now use a dedicated full-width row. Updated My Account labels, report group definitions, outcome exports and percentage-point labels. Fixed a timezone label cached at module load after a focused test exposed it. Affected date/PDF checks, ESLint and production build passed. Final browser subset in progress. Both local ports were idle on resume, so use the additional launcher after checking the dedicated SQLite backup.
+
+
+31 December 2026 · Final local review ready. Chrome confirmed the 30-field prediction payload, preserved form inputs, delayed simulator response handling and the revised plan headers, reports and account layouts at 360 and 1440 px in both themes. CSV, Excel and PDF scenario changes agreed. Localhost ports 5174 and 8001 returned HTTP 200. SQLite integrity passed and checked tables matched the pre-polish backup. The external review port and tunnel are closed. Personal review only. No release actions taken.
+
+## Coordinated release · 31 December 2026
+
+Preflight. GitHub main matches 29ca2c8, feature and v1.1 tag absent. Rollback pair Render d35f5b8 (dep-dcqje4u1egvs73cadcj0, Free, main on commit, single worker) and Vercel 74aad90 (dpl_33XS78XLRLqiHU9F8bbAmxDFP51J, Hobby, main). Neon Free has 3 of 10 branches. Confirm the Render endpoint privately before copying retainai-live-v2. Preserve both older branches. No deployment yet.
+
+Source verified by matching three HTTPS history reads from the production Render API to an increase of exactly three scans on retainai-live-v2. Backup retainai-v11-backup-20261231 (br-holy-lab-brxcgxyy, 2026-12-31 12:26:57 UTC) has no compute. Restored from that backup into retainai-live-v11 (br-dark-glade-brn4ca14). Source remains live. Require exact comparisons before migration and again under the cutover write freeze. Pre-stage scan found no secret matches in 74 files or 35 build artifacts.
+
+The isolated restore matched source rows and ownership by ordered full-row hashes, 33 columns, indexes, constraints, grants and both sequence states. Two history records, zero plans or passkeys. Ran the PostgreSQL statements generated by backend.database.migrate against the verified schema through a Neon transaction with start and end guards. Migration 002 passed on the restore alone. Rechecked original rows, keys, sequences and schema subset after migration. No source changes.
+
+The new restricted role retainai_v11_runtime has rights to 14 workflow tables and read-only migration metadata. The inherited v1.0 role cannot access any v1.1 table on the restore. Render Python 3.14.10. Added the version-specific database key and verified fail-closed startup selection. Render remains on main. frontend/vercel.json temporarily holds Git deployments until the new backend passes readiness. Restore normal Vercel Git settings in the frontend activation commit with [skip render]. Private setup pending in Render via Save only. Automatic approval review denied direct credential transfer. Confirm Google origin and Brevo plan before live checks. No write freeze or production cutover yet.

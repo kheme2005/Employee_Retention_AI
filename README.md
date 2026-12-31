@@ -1,5 +1,47 @@
 # RetainAI - Employee Retention AI
 
+## Local v1.1 review · 31 December 2026
+
+The v1.1 release branch is `feature/retainai-v1.1`. See [review progress](V1_1_PROGRESS.md) and [release and rollback](ROADMAP.md#local-v11-review).
+
+Use the existing Python 3.13 dashboard environment. New runtime packages include openpyxl and defusedxml for restricted workbook import, ReportLab for PDF, Lucide React and locally bundled Inter. The package lock and backend requirements specify versions. For a clean setup install backend/requirements.txt in .venv and run npm.cmd ci in frontend. With dependencies present use two PowerShell terminals from the project root.
+
+~~~powershell
+# Terminal 1
+Remove-Item Env:DATABASE_URL,Env:RENDER,Env:RETAINAI_DATABASE_URL,Env:RETAINAI_V11_DATABASE_URL,Env:RETAINAI_LEGACY_KEY -ErrorAction SilentlyContinue
+.\.venv\Scripts\python.exe -m backend.local_preview
+~~~
+
+~~~powershell
+# Terminal 2
+Set-Location frontend
+$env:VITE_API_URL = 'http://localhost:8000'
+npm.cmd run dev -- --host localhost --port 5173 --strictPort
+~~~
+
+Open [the local dashboard](http://localhost:5173/). Use localhost consistently for both services. The launcher binds the API to loopback and isolates SQLite in ignored `test-results/preview/v11-review.sqlite3`. It refuses inherited hosting credentials. The regular server entry point still selects the configured database. Never use the public-target production bundle directly for review. Clear VITE_API_URL before building. The Chrome harness redirects the built app to its own disposable API.
+
+- **Demo** offers read-only benchmark employees, manual predictions, explanations, plans, outcomes and simulation. Browser profiles keep separate demo activity.
+- **Private workspace** opens from the workspace switcher. Use a passkey or a configured account method. Use fictional records only. Start with Import & Bulk Prediction and download a CSV or Excel template. The unique employee number and 30 model fields are required. Name and historical Attrition are optional. Use one values-only worksheet or UTF-8 CSV, at most 2 MB, 48 columns and 2,000 data rows. Review ignored columns and validation errors before confirmation. Import rejects the entire file on invalid records or duplicate IDs, including archived records. Imports enforce a 5,000-profile workspace limit. Score up to 2,000 selected records per batch. History saving is optional for batches.
+- **Authentication** uses a server-stored session digest, a 30-minute absolute expiry, a memory-only bearer and an HttpOnly cookie. An existing tab can restore access after reload or API restart through an origin-checked POST. A tab marker contains no credential. Local cookies use Strict same-site handling. Hosted cookies use Secure, SameSite=None and a host-only name. Browser restrictions on third-party cookies may still require sign-in. Only explicit bearer headers authorize record operations. Sign-out revokes the server session. Keep one worker for challenges and transient progress counters.
+- **Evidence** comes from the frozen logistic pipeline, its artifact digest, the split in src/train_model_react.py and reports/react_model_comparison.csv. Group diagnostics have small denominators. Replaying the test partition cannot establish results on future workers. The model uses sensitive features. Do not use it for automated employment actions.
+- **Reports** use filtered rows on individual pages and workspace summaries in Reports & Exports. PDFs allow 2,000 records and 16 columns. CSV and Excel allow 10,000 records and 48 columns, subject to body and cell limits. Keep exports private. Large tables scroll horizontally within the page. List pagination is browser-side. The workspace feed returns the latest 30 imports, five batches, 200 saved scenarios and 10,000 outcome events.
+
+### Enhanced review and account setup
+
+The second local review uses [localhost:5174](http://localhost:5174/) and a separate ignored `v11-additional.sqlite3`. To run it alongside the earlier preview, add `--additional` to the backend command above. In terminal 2 use `$env:VITE_API_URL = 'http://localhost:8001'` and `npm.cmd run dev -- --host localhost --port 5174 --strictPort`. Use separate browser profiles for concurrent sign-ins because localhost cookies can span ports.
+
+Guest and passkey entry work without external providers. Sign in to the intended workspace before linking an additional method in My Account. Email and Google stay unavailable until configured on the API. Keep passwords and provider secrets out of Vite and Git.
+
+- For [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), configure consent and any test users. Set `GOOGLE_CLIENT_ID` to a Web client ID. Authorize the exact JavaScript origins in use, including `http://localhost:5174` for this review, `http://localhost:5173` for the standard launcher or `https://retention-ai-web.vercel.app` for a future release. The ID token flow needs no client secret.
+- For the additional preview only, fill in the ignored `backend/.env.local` using `backend/.env.example` as the template. Preserve existing values. Enter `GOOGLE_CLIENT_ID`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` and one explicitly approved `RETAINAI_TEST_EMAIL`. Refresh the sign-in page after saving. System variables take priority. Local delivery is restricted to that inbox. Links use the configured frontend on loopback. Hosted mail requires an HTTPS frontend and separately configured backend variables.
+- Brevo HTTPS is the default. To select SMTP explicitly set `RETAINAI_MAIL_PROVIDER=smtp` and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` in the API process. Use port 587 for STARTTLS or `SMTP_PORT=465` for implicit TLS. A failed submission is never automatically resent. Provider acceptance does not prove inbox delivery.
+- Enter the one-time code on the matching form. Codes expire after ten minutes, replacement or API restart. Wait one minute between requests. Passwords use Argon2id and must contain 15 to 128 characters. Recovery revokes all active sessions. Keep one worker for challenges and rate limits.
+- In Workspace Settings, choose ordered whole percentages from 1 through 99 or restore 30 and 60. Saved predictions retain their recorded bands. Historical Analytics groups saved predictions and new activity by UTC date. Headcount requires recorded snapshots. The Activity Log returns 15 events per page.
+- Run `python -m unittest discover -s tests -p test_review.py` with the dashboard environment. For the Chrome runner set `$env:FLOW='email'` for the temporary mailbox test or `$env:CAPTURE='review'` for the additional 36 visual checks. Unset both between modes. The test mailbox never sends email.
+
+The verification commands below remain applicable. The retention harness includes tests/workforce_checks.py on both databases. Installing pypdf in the testing environment enables an additional PDF parsing assertion. For local screenshots set `$env:CAPTURE='after'` before tests/run_browser.py, then remove the variable to run workflows. The visual runner checks 15 pages, eight widths and two themes. Playwright uses a virtual passkey and synthetic records.
+
 RetainAI is an academic HR decision-support project. Explore the IBM benchmark, estimate attrition risk, inspect model explanations, plan supportive conversations and compare hypothetical scenarios. Use fictional inputs only. A prediction is an estimate. SHAP explains model behavior and cannot establish causation. Never automate employment decisions from these outputs.
 
 [Public dashboard](https://retention-ai-web.vercel.app/) | [API health](https://employee-retention-ai-api.onrender.com/) | [API documentation](https://employee-retention-ai-api.onrender.com/docs)
@@ -23,7 +65,7 @@ The web application uses `models/best_model_react.pkl` and `data/processed/featu
 
 The [IBM HR Analytics dataset](https://www.kaggle.com/datasets/pavansubhasht/ibm-hr-analytics-attrition-dataset) contains 1,470 benchmark observations. Refer to its listing for license and redistribution terms. Keep the datasets and model files unchanged during setup. Load model artifacts only from trusted sources.
 
-## Local dashboard setup
+## Original v1.0 dashboard setup
 
 Use a clean checkout for development. The commands below use Windows PowerShell, Python 3.13 and a current Node.js installation compatible with the lockfile. Local SQLite uses `database/employee_history.db` and upgrades it on startup. Back up an existing file first. Use the isolated tests below when you want to avoid writing to that file.
 
@@ -53,7 +95,7 @@ Open [localhost:5173](http://localhost:5173) for local passkeys. The API referen
 | `VITE_API_URL` | Public API origin. Vercel must use `https://employee-retention-ai-api.onrender.com`. Only public values belong in browser builds. |
 | `FRONTEND_URL` | Exact trusted browser origins, comma separated. Use `https://retention-ai-web.vercel.app` in production. Local origins are automatic only outside Render. |
 | `RENDER` | Platform indicator. Hosted startup requires the new PostgreSQL runtime credential and refuses missing configuration. |
-| `RETAINAI_DATABASE_URL` | Application-only PostgreSQL connection on Render for the upgraded target. Supply via the hosting secret manager during approved cutover. |
+| `RETAINAI_V11_DATABASE_URL` | Restricted v1.1 PostgreSQL connection on Render. Keep the v1.0 rollback connection under its original `RETAINAI_DATABASE_URL` key. |
 | `DATABASE_URL` | Earlier hosted release key. Outside Render this selects PostgreSQL for local development or an explicit direct migration. Leave unset for SQLite. Never point an old service at upgraded data. |
 | `RETAINAI_LEGACY_KEY` | Optional backend-only recovery credential. Unset by default. Use 32 random bytes encoded as 64 lowercase hexadecimal characters. Rotate or remove immediately after recovery. |
 
@@ -61,7 +103,7 @@ The dashboard uses `/v2/api/history` and `/v2/api/retention-plans`. The compatib
 
 - **Browser demo** uses a random key in browser storage. Shared profiles share access. Clearing site data loses access. With storage disabled the key lasts only for the current page.
 - **Passkey** opens a separate account from the avatar. Create one or sign in using a supported browser and authenticator. User verification is required. A new passkey creates a new workspace. Demo and legacy data remain separate. Access depends on keeping that passkey or a synced copy. There is no account-reset service, staff directory or organization-wide role management.
-- **Sessions** last up to 30 minutes in one browser page and one API worker. Sign in again after refresh, API sleep or restart. Multiple workers would need a shared challenge and session store. Sign out on shared devices. Guest data remains available to other users of that browser profile.
+- **Deployed v1.0 sessions** last up to 30 minutes in one browser page and one API worker. Refresh, API sleep or restart requires sign-in again. The v1.1 behavior is described above. Sign out on shared devices. Guest data remains available to other users of that browser profile.
 - **Legacy recovery** is read-only. After confirming ownership, a trusted operator may use the short-lived configured credential as a bearer token from a private client for GET requests to the history and plans endpoints. Never enter it in a URL, frontend config, logs or chat. Keep backups and exports private. Do not reassign records whose owner cannot be established. No automatic recovery is possible for lost demo keys.
 
 ## Verification

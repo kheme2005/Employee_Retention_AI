@@ -18,7 +18,7 @@ class RetentionPlans(unittest.TestCase):
             dest = Path(directory)
             for path in [*root.glob("backend/*.py"), root / "src/employee_features.py",
                          root / "models/best_model_react.pkl",
-                         root / "data/processed/feature_engineered_data.csv", Path(__file__).resolve()]:
+                         root / "data/processed/feature_engineered_data.csv", root / "tests/workforce_checks.py", Path(__file__).resolve()]:
                 target = dest / path.relative_to(root)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, target)
@@ -74,6 +74,7 @@ def check_plans(cluster=None):
     case.assertEqual(api.create_manual_retention_plan(manual, "legacy"), fresh)
     with closing(history.get_connection()) as db:
         def legacy(local):
+            db.execute("DROP TABLE IF EXISTS outcomes")
             db.execute("DROP TABLE retention_plans")
             db.execute(f"""CREATE TABLE retention_plans (
                 id {key}, employee_number INTEGER NOT NULL, department TEXT,
@@ -194,6 +195,8 @@ def check_plans(cluster=None):
     case.assertEqual(history.get_predictions("other", "", "All")["total"], 1)
     print("Passed cross-workspace read, update, delete and bulk-clear checks")
     print("Passed fresh, original, manual, rollback, concurrent retries, filters and lifecycle", "PostgreSQL" if pg else "SQLite")
+    from workforce_checks import check_workforce
+    check_workforce()
 
 
 def check_restore():
@@ -206,10 +209,12 @@ def check_restore():
 
     def snapshot(db):
         return [db.execute(f"SELECT * FROM {name} ORDER BY 1").fetchall()
-                for name in ("prediction_history", "retention_plans", "passkeys")]
+                for name in ("prediction_history", "retention_plans", "passkeys", "login_sessions",
+                             "people", "imports", "batches", "scenarios", "outcomes", "preferences","accounts","activity","email_challenges","risk_policy","retainai_migrations")]
 
     with closing(get_connection()) as db:
         db.execute("INSERT INTO passkeys VALUES ('fixture', 'synthetic', 0, 'user_test')")
+        db.execute("INSERT INTO accounts(workspace_id) VALUES ('user_test')")
         db.commit()
         before = snapshot(db)
     # This function is called only after checking the temporary cluster's data directory.

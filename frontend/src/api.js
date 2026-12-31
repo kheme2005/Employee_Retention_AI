@@ -1,7 +1,15 @@
 // Local development has a loopback default. A public build can only target our Render API.
 const baseUrl = import.meta.env?.PROD
   ? import.meta.env.VITE_API_URL
-  : (import.meta.env?.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+  : (
+      import.meta.env?.VITE_API_URL ||
+      (typeof location !== 'undefined' && location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : 'http://127.0.0.1:8000')
+    ).replace(/\/$/, '')
+if (!import.meta.env?.PROD && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(baseUrl)) {
+  throw new Error('Development requires a loopback API.')
+}
 
 // Immediate gateway failures can continue throughout a roughly 50-second cold start.
 const delays = [3000, 7000, 15000, 25000]
@@ -24,7 +32,7 @@ export function subscribe(listener) {
 export function reportConnection(next) {
   if (status === next) return
   status = next
-  listeners.forEach(listener => listener())
+  listeners.forEach((listener) => listener())
 }
 
 function wait(ms, signal) {
@@ -45,14 +53,44 @@ function wait(ms, signal) {
 function validResponse(path, method, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false
   const route = path.split('?')[0]
+  if (route === '/api/auth/resume')
+    return data.active === false || /^session_[a-f0-9]{64}$/.test(data.token)
+  if (route === '/api/auth/providers') return typeof data.mail === 'boolean'
+  if (route === '/api/auth/methods') return typeof data.passkey === 'boolean'
+  if (route === '/api/auth/google-options') return Boolean(data.nonce)
+  if (
+    [
+      '/api/auth/code',
+      '/api/auth/confirm',
+      '/api/auth/google',
+      '/api/auth/login',
+      '/api/auth/revoke',
+    ].includes(route)
+  )
+    return (
+      Boolean(data.message) ||
+      (/^session_[a-f0-9]{64}$/.test(data.token) && Number.isFinite(data.expires_in))
+    )
+  if (route === '/api/work/activity') return Array.isArray(data.events)
+  if (route === '/api/work/trends') return Array.isArray(data.counts)
+  if (route === '/api/work') return Array.isArray(data.people) && data.private === Boolean(session)
+  if (route.startsWith('/api/work/progress/')) return Number.isInteger(data.completed)
+  if (route.startsWith('/api/work/'))
+    return Boolean(data.content || data.message || data.id || data.simulated || data.headers)
+  if (route === '/api/performance') return Array.isArray(data.matrix)
   if (route === '/api/auth/options') return Boolean(data.ticket && data.publicKey)
-  if (route === '/api/auth/verify') return /^session_[a-f0-9]{64}$/.test(data.token) && Number.isFinite(data.expires_in)
+  if (route === '/api/auth/verify')
+    return (
+      Boolean(data.message) ||
+      (/^session_[a-f0-9]{64}$/.test(data.token) && Number.isFinite(data.expires_in))
+    )
   if (route === '/api/auth/logout') return Boolean(data.message)
   if (route === '/') return data.message === 'Employee Retention AI API is running'
   if (method !== 'GET') {
     if (method !== 'POST') return Boolean(data.message)
     if (route === '/api/simulator/run') return Number.isFinite(data.simulated_probability)
-    if (route === '/api/predict' || route === '/api/insights/manual') return Number.isFinite(data.attrition_probability)
+    if (route === '/api/predict' || route === '/api/insights/manual')
+      return Number.isFinite(data.attrition_probability)
     return data.id != null
   }
   if (route === '/api/history') return Array.isArray(data.records)
@@ -61,13 +99,14 @@ function validResponse(path, method, data) {
   if (route === '/api/insights/summary') return Array.isArray(data.global_importance)
   if (route.startsWith('/api/insights/employee/')) return Array.isArray(data.top_contributors)
   if (route.startsWith('/api/simulator/employee/')) return Boolean(data.employee_data)
-  if (route === '/api/simulator/employees' || route === '/api/risk-analytics') return Array.isArray(data.employees)
+  if (route === '/api/simulator/employees' || route === '/api/risk-analytics')
+    return Array.isArray(data.employees)
   return false
 }
 
 function requestError(detail, status) {
   if (Array.isArray(detail)) {
-    return detail.map(item => [item.loc?.at(-1), item.msg].filter(Boolean).join(': ')).join(', ')
+    return detail.map((item) => [item.loc?.at(-1), item.msg].filter(Boolean).join(': ')).join(', ')
   }
   return typeof detail === 'string' ? detail : `Request failed (HTTP ${status}).`
 }
@@ -78,8 +117,11 @@ let temporaryToken
 function demoToken() {
   const key = 'retainai.demo.workspace.v1'
   if (temporaryToken) return temporaryToken
-  const create = () => 'demo_' + Array.from(crypto.getRandomValues(new Uint8Array(32)),
-    byte => byte.toString(16).padStart(2, '0')).join('')
+  const create = () =>
+    'demo_' +
+    Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('')
   if (typeof window === 'undefined') return (temporaryToken = create())
   try {
     const current = window.localStorage.getItem(key)
@@ -93,8 +135,7 @@ function demoToken() {
   }
 }
 
-// Passkey credentials never leave the authenticator. The short-lived session
-// exists only in this page and is discarded on reload, timeout or sign-out.
+// The access token stays in memory. Only the origin-checked resume endpoint reads the cookie.
 let session = ''
 let sessionTimer
 
@@ -115,7 +156,15 @@ function requestHeaders(path, method, body) {
     headers.Authorization = 'Bearer ' + (session || demoToken())
     if (path === '/api/history' && method === 'DELETE') headers['X-Confirm-Clear'] = 'history'
   }
-  if (path === '/api/auth/logout') headers.Authorization = 'Bearer ' + session
+  if (path.startsWith('/api/work')) headers.Authorization = 'Bearer ' + (session || demoToken())
+  if (['/api/predict', '/api/insights/manual'].includes(path))
+    headers.Authorization = 'Bearer ' + (session || demoToken())
+  if (
+    session &&
+    path.startsWith('/api/auth/') &&
+    !['/api/auth/providers', '/api/auth/resume'].includes(path)
+  )
+    headers.Authorization = 'Bearer ' + session
   return headers
 }
 
@@ -128,8 +177,13 @@ async function attempt(path, { method, body, signal, records, headers }) {
   const timer = setTimeout(cancel, method === 'GET' ? 15000 : 60000)
   try {
     const response = await fetch(baseUrl + (records ? '/v2' : '') + path, {
-      method, body, signal: controller.signal, cache: 'no-store',
-      headers, redirect: 'error',
+      method,
+      body,
+      signal: controller.signal,
+      cache: 'no-store',
+      headers,
+      redirect: 'error',
+      credentials: path.startsWith('/api/auth/') ? 'include' : 'omit',
     })
     const data = await response.json().catch(() => null)
     return { response, data }
@@ -147,7 +201,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   function markSlow() {
     if (slowRequests.has(markSlow)) return
     slowRequests.add(markSlow)
-    listeners.forEach(listener => listener())
+    listeners.forEach((listener) => listener())
   }
   const slow = setTimeout(markSlow, 3000)
   try {
@@ -165,8 +219,21 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
         if (status !== 'Offline') reportConnection('Online')
         return data
       }
+      if (
+        !read &&
+        path.startsWith('/api/auth/') &&
+        response?.status === 503 &&
+        typeof data?.detail === 'string'
+      ) {
+        throw new Error(data.detail)
+      }
       if (response && !response.ok && !transient.has(response.status)) {
-        if (response.status === 401 && writes && session && headers.Authorization === 'Bearer ' + session) {
+        if (
+          response.status === 401 &&
+          (!path.startsWith('/api/auth/') || path === '/api/auth/methods') &&
+          session &&
+          headers.Authorization === 'Bearer ' + session
+        ) {
           changeSession()
         }
         if (response.status < 500 && path !== '/') {
@@ -180,12 +247,12 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       await wait(delays[i], signal)
     }
     if (status !== 'Offline') reportConnection('Unavailable')
-    if (!read && writes) {
+    if (!read && (writes || path.startsWith('/api/work/'))) {
       throw new Error('Could not confirm the change. Check saved records before trying again.')
     }
     throw new Error('The server did not return the requested data. Please try again.')
   } finally {
     clearTimeout(slow)
-    if (slowRequests.delete(markSlow)) listeners.forEach(listener => listener())
+    if (slowRequests.delete(markSlow)) listeners.forEach((listener) => listener())
   }
 }

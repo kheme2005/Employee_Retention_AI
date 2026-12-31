@@ -1,10 +1,44 @@
+import { dayKey, displayDate, outstanding, stamp, zone } from './presentation'
+import { Component, lazy, Suspense, useState, useEffect, useRef } from 'react'
+import {
+  LayoutDashboard,
+  BookOpen,
+  CalendarRange,
+  ClipboardList,
+  Users,
+  FileUp,
+  ChartColumnBig,
+  ScanLine,
+  ShieldAlert,
+  SlidersHorizontal,
+  BrainCircuit,
+  ChartSpline,
+  ListChecks,
+  Target,
+  History,
+  FileBarChart,
+  Settings,
+  UserCircle,
+  Layers,
+  Menu,
+  Bell,
+  Moon,
+  Sun,
+  PanelLeft,
+  Search,
+  ChevronDown,
+  Check,
+  ArrowRight,
+} from 'lucide-react'
 import { api, currentSession } from './api'
-import { useConnection } from './useApi'
-import { usePlanRequest } from './usePlanRequest'
-import { Component, lazy, Suspense, useEffect, useState } from 'react'
+import { useConnection, useApiRead } from './useApi'
+import { Context, useWork, post, useTask, label, matches, today } from './work'
+import { Panel, ErrorText, Loading, Empty, ReviewBadge } from './Kit'
 import WorkspaceDialog from './WorkspaceDialog'
 import './App.css'
-
+import { Welcome, Guide, Trends, Activity, Thresholds } from './Review'
+const Public = lazy(() => import('./Public'))
+const Methods = lazy(() => import('./Auth').then((m) => ({ default: m.Methods })))
 const PredictionHistoryPage = lazy(() => import('./PredictionHistoryPage'))
 const RiskAnalyticsPage = lazy(() => import('./RiskAnalyticsPage'))
 const ModelInsightsPage = lazy(() => import('./ModelInsightsPage'))
@@ -12,492 +46,56 @@ const RetentionPlansPage = lazy(() => import('./RetentionPlansPage'))
 const WhatIfSimulatorPage = lazy(() => import('./WhatIfSimulatorPage'))
 const EmployeeAnalyticsPage = lazy(() => import('./EmployeeAnalyticsPage'))
 
-function PredictionsPage({ onOpenRetentionPlans }) {
-  const [formData, setFormData] = useState({})
-  const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const planRequest = usePlanRequest()
-  const [selectedActions, setSelectedActions] = useState([])
-  const [targetDate, setTargetDate] = useState('')
-  const [notes, setNotes] = useState('')
-  const [historyWarning, setHistoryWarning] = useState('')
-  const [savingPlan, setSavingPlan] = useState(false)
-  const [planCreated, setPlanCreated] = useState(false)
-  const [planMessage, setPlanMessage] = useState('')
-
-  const sampleEmployee = {
-    Age: 41,
-    BusinessTravel: 'Travel_Rarely',
-    DailyRate: 1102,
-    Department: 'Sales',
-    DistanceFromHome: 1,
-    Education: 2,
-    EducationField: 'Life Sciences',
-    EnvironmentSatisfaction: 2,
-    Gender: 'Female',
-    HourlyRate: 94,
-    JobInvolvement: 3,
-    JobLevel: 2,
-    JobRole: 'Sales Executive',
-    JobSatisfaction: 4,
-    MaritalStatus: 'Single',
-    MonthlyIncome: 5993,
-    MonthlyRate: 19479,
-    NumCompaniesWorked: 8,
-    OverTime: 'Yes',
-    PercentSalaryHike: 11,
-    PerformanceRating: 3,
-    RelationshipSatisfaction: 1,
-    StockOptionLevel: 0,
-    TotalWorkingYears: 8,
-    TrainingTimesLastYear: 0,
-    WorkLifeBalance: 1,
-    YearsAtCompany: 6,
-    YearsInCurrentRole: 4,
-    YearsSinceLastPromotion: 0,
-    YearsWithCurrManager: 5,
-  }
-
-  const resetPlanFields = () => {
-    planRequest.reset()
-    setSelectedActions([])
-    setTargetDate('')
-    setNotes('')
-    setPlanCreated(false)
-    setPlanMessage('')
-  }
-
-  const handleLoadSample = () => {
-    setFormData(sampleEmployee)
-    setResult(null)
-    setError('')
-    resetPlanFields()
-  }
-
-  const handleClearForm = () => {
-    setFormData({})
-    setResult(null)
-    setError('')
-    resetPlanFields()
-  }
-
-  const handleChange = (e) => {
-    const { name, value, type } = e.target
-
-    setFormData((previousData) => ({
-      ...previousData,
-      [name]: type === 'number' && value !== '' ? Number(value) : value,
-    }))
-
-    setError('')
-    setResult(null)
-    resetPlanFields()
-  }
-
-  const handlePredict = async (e) => {
-    e.preventDefault()
-    if (loading || savingPlan) return
-    const workspace = currentSession()
-    setLoading(true)
-    setError('')
-    setResult(null)
-    resetPlanFields()
-    setHistoryWarning('')
-
-    try {
-      const data = await api('/api/predict', {
-        method: 'POST',
-        body: JSON.stringify(formData),
-      })
-      if (workspace !== currentSession()) return
-      setResult({ ...data, pending: true })
-
-      // Show the score immediately. A slow history save must not delay SHAP.
-      const history = api('/api/history', {
-        method: 'POST',
-        body: JSON.stringify({
-          employee_data: formData,
-          prediction: data.prediction,
-          attrition_probability: data.attrition_probability,
-          threshold: data.threshold,
-        }),
-      }).catch(() => {
-        setHistoryWarning('Prediction succeeded. History save could not be confirmed. Check Prediction History before submitting again.')
-      })
-
-      await Promise.all([history, loadRecommendations(data)])
-    } catch (err) {
-      setError(err.message || 'Unable to connect to the prediction server.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Retrying explanations only reads the existing prediction's inputs.
-  const loadRecommendations = async (prediction) => {
-    try {
-      const insights = await api('/api/insights/manual', {
-        method: 'POST',
-        body: JSON.stringify({ employee_data: formData }),
-      })
-      setResult({ ...prediction, ...insights, pending: false, insight_error: '' })
-      setSelectedActions((insights.retention_recommendations || []).map(item => item.recommended_action))
-    } catch (err) {
-      setResult({ ...prediction, pending: false, insight_error: err.message })
-    }
-  }
-
-  const retryRecommendations = async () => {
-    setLoading(true)
-    setResult({ ...result, pending: true })
-    try {
-      await loadRecommendations(result)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleCreateRetentionPlan = async () => {
-    if (!result || result.insight_error || savingPlan || planCreated) return
-
-    setSavingPlan(true)
-    setError('')
-    setPlanMessage('')
-
-    try {
-      const data = await api('/api/retention-plans/manual', {
-        method: 'POST',
-        body: planRequest.bodyFor({
-          employee_data: formData,
-          action_items: selectedActions,
-          target_date: targetDate || null,
-          notes,
-        }),
-      })
-      setPlanCreated(true)
-      setPlanMessage(`Retention plan #${data.id} saved successfully.`)
-
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSavingPlan(false)
-    }
-  }
-
-  return (
-    <div className="prediction-page">
-      <div className="analytics-intro">
-        <div>
-          <p className="eyebrow">AI POWERED WORKFORCE INTELLIGENCE</p>
-          <h2>Employee Attrition Prediction</h2>
-          <p>Use fictional inputs only. Predictions are saved to your current workspace.</p>
-        </div>
-      </div>
-
-      <form onSubmit={handlePredict}>
-        <fieldset disabled={loading || savingPlan} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-        <div className="panel prediction-form">
-          <div className="prediction-form-heading">
-            <div>
-              <h3>Employee Information</h3>
-              <p>Complete all 30 fields. The system calculates the four engineered features automatically.</p>
-            </div>
-            <div className="prediction-form-actions">
-              <button type="button" className="sample-fill-button" onClick={handleLoadSample}>
-                Load Sample Employee
-              </button>
-              <button type="button" className="clear-form-button" onClick={handleClearForm}>
-                Clear Form
-              </button>
-            </div>
-          </div>
-
-          <p className="sample-data-note">Loads example benchmark values for testing. You can edit any field before predicting.</p>
-
-          <h3 className="prediction-section-title">Personal and Job Details</h3>
-          <div className="prediction-fields">
-            <div className="form-group">
-              <label>Age</label>
-              <input type="number" name="Age" min="18" max="60" value={formData.Age ?? ''} onChange={handleChange} required />
-            </div>
-            <div className="form-group">
-              <label>Gender</label>
-              <select name="Gender" value={formData.Gender || ''} onChange={handleChange} required>
-                <option value="">Select Gender</option><option value="Male">Male</option><option value="Female">Female</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Marital Status</label>
-              <select name="MaritalStatus" value={formData.MaritalStatus || ''} onChange={handleChange} required>
-                <option value="">Select Status</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Department</label>
-              <select name="Department" value={formData.Department || ''} onChange={handleChange} required>
-                <option value="">Select Department</option><option value="Human Resources">Human Resources</option><option value="Research & Development">Research &amp; Development</option><option value="Sales">Sales</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Job Role</label>
-              <select name="JobRole" value={formData.JobRole || ''} onChange={handleChange} required>
-                <option value="">Select Job Role</option>
-                <option value="Healthcare Representative">Healthcare Representative</option><option value="Human Resources">Human Resources</option><option value="Laboratory Technician">Laboratory Technician</option><option value="Manager">Manager</option><option value="Manufacturing Director">Manufacturing Director</option><option value="Research Director">Research Director</option><option value="Research Scientist">Research Scientist</option><option value="Sales Executive">Sales Executive</option><option value="Sales Representative">Sales Representative</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Business Travel</label>
-              <select name="BusinessTravel" value={formData.BusinessTravel || ''} onChange={handleChange} required>
-                <option value="">Select Travel Frequency</option><option value="Non-Travel">Non-Travel</option><option value="Travel_Rarely">Travel Rarely</option><option value="Travel_Frequently">Travel Frequently</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Education Level</label>
-              <select name="Education" value={formData.Education ?? ''} onChange={handleChange} required>
-                <option value="">Select Education</option><option value="1">Below College</option><option value="2">College</option><option value="3">Bachelor</option><option value="4">Master</option><option value="5">Doctor</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Education Field</label>
-              <select name="EducationField" value={formData.EducationField || ''} onChange={handleChange} required>
-                <option value="">Select Field</option><option value="Human Resources">Human Resources</option><option value="Life Sciences">Life Sciences</option><option value="Marketing">Marketing</option><option value="Medical">Medical</option><option value="Other">Other</option><option value="Technical Degree">Technical Degree</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Distance From Home (km)</label>
-              <input type="number" name="DistanceFromHome" min="1" value={formData.DistanceFromHome ?? ''} onChange={handleChange} required />
-            </div>
-            <div className="form-group">
-              <label>Job Level</label>
-              <select name="JobLevel" value={formData.JobLevel ?? ''} onChange={handleChange} required>
-                <option value="">Select Job Level</option><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option><option value="5">Level 5</option>
-              </select>
-            </div>
-          </div>
-
-          <h3 className="prediction-section-title">Work and Compensation</h3>
-          <div className="prediction-fields">
-            <div className="form-group"><label>Daily Rate</label><input type="number" name="DailyRate" min="0" value={formData.DailyRate ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Hourly Rate</label><input type="number" name="HourlyRate" min="0" value={formData.HourlyRate ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Monthly Income</label><input type="number" name="MonthlyIncome" min="0" value={formData.MonthlyIncome ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Monthly Rate</label><input type="number" name="MonthlyRate" min="0" value={formData.MonthlyRate ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Percent Salary Hike</label><input type="number" name="PercentSalaryHike" min="0" value={formData.PercentSalaryHike ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group">
-              <label>Overtime</label>
-              <select name="OverTime" value={formData.OverTime || ''} onChange={handleChange} required><option value="">Select Overtime</option><option value="No">No</option><option value="Yes">Yes</option></select>
-            </div>
-            <div className="form-group">
-              <label>Performance Rating</label>
-              <select name="PerformanceRating" value={formData.PerformanceRating ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="3">Excellent (3)</option><option value="4">Outstanding (4)</option></select>
-            </div>
-            <div className="form-group"><label>Stock Option Level</label><select name="StockOptionLevel" value={formData.StockOptionLevel ?? ''} onChange={handleChange} required><option value="">Select Level</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
-            <div className="form-group"><label>Number of Companies Worked</label><input type="number" name="NumCompaniesWorked" min="0" value={formData.NumCompaniesWorked ?? ''} onChange={handleChange} required /></div>
-          </div>
-
-          <h3 className="prediction-section-title">Experience and Satisfaction</h3>
-          <div className="prediction-fields">
-            <div className="form-group"><label>Total Working Years</label><input type="number" name="TotalWorkingYears" min="0" value={formData.TotalWorkingYears ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Years at Company</label><input type="number" name="YearsAtCompany" min="0" value={formData.YearsAtCompany ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Years in Current Role</label><input type="number" name="YearsInCurrentRole" min="0" value={formData.YearsInCurrentRole ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Years Since Last Promotion</label><input type="number" name="YearsSinceLastPromotion" min="0" value={formData.YearsSinceLastPromotion ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Years With Current Manager</label><input type="number" name="YearsWithCurrManager" min="0" value={formData.YearsWithCurrManager ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group"><label>Training Times Last Year</label><input type="number" name="TrainingTimesLastYear" min="0" value={formData.TrainingTimesLastYear ?? ''} onChange={handleChange} required /></div>
-            <div className="form-group">
-              <label>Environment Satisfaction</label>
-              <select name="EnvironmentSatisfaction" value={formData.EnvironmentSatisfaction ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="1">Low (1)</option><option value="2">Medium (2)</option><option value="3">High (3)</option><option value="4">Very High (4)</option></select>
-            </div>
-            <div className="form-group">
-              <label>Job Involvement</label>
-              <select name="JobInvolvement" value={formData.JobInvolvement ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="1">Low (1)</option><option value="2">Medium (2)</option><option value="3">High (3)</option><option value="4">Very High (4)</option></select>
-            </div>
-            <div className="form-group">
-              <label>Job Satisfaction</label>
-              <select name="JobSatisfaction" value={formData.JobSatisfaction ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="1">Low (1)</option><option value="2">Medium (2)</option><option value="3">High (3)</option><option value="4">Very High (4)</option></select>
-            </div>
-            <div className="form-group">
-              <label>Relationship Satisfaction</label>
-              <select name="RelationshipSatisfaction" value={formData.RelationshipSatisfaction ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="1">Low (1)</option><option value="2">Medium (2)</option><option value="3">High (3)</option><option value="4">Very High (4)</option></select>
-            </div>
-            <div className="form-group">
-              <label>Work-Life Balance</label>
-              <select name="WorkLifeBalance" value={formData.WorkLifeBalance ?? ''} onChange={handleChange} required><option value="">Select Rating</option><option value="1">Bad (1)</option><option value="2">Good (2)</option><option value="3">Better (3)</option><option value="4">Best (4)</option></select>
-            </div>
-          </div>
-
-          <button type="submit" disabled={loading}>
-            {loading ? 'Analysing...' : 'Predict Attrition'}
-          </button>
-        </div>
-        </fieldset>
-      </form>
-
-      {error && (
-        <div className="panel prediction-message prediction-error">
-          <strong>Request Error</strong>
-          <p>{error}</p>
-        </div>
-      )}
-
-      {result && (
-        <div className="panel prediction-result">
-          <p className="eyebrow">MODEL ASSESSMENT</p>
-          <h3>Prediction Result</h3>
-          <h2 className={result.prediction === 'Likely to Leave' ? 'red-text' : 'green-text'}>
-            {result.prediction}
-          </h2>
-
-          <div className="prediction-result-details">
-            <div>
-              <span>Estimated attrition probability</span>
-              <strong>{Number(result.attrition_probability).toFixed(2)}%</strong>
-            </div>
-            <div>
-              <span>Decision threshold</span>
-              <strong>{result.threshold}%</strong>
-            </div>
-          </div>
-
-          {historyWarning && <div role="alert" className="api-notice api-error">{historyWarning}</div>}
-
-          <p>{result.message || 'This prediction is decision support only, not a final HR decision.'}</p>
-
-          <p className="analytics-disclaimer">
-            This is a model estimate based on the information entered. It should not be used alone to make employment decisions.
-          </p>
-
-          <div className="retention-ai-box">
-            <div className="retention-ai-heading">
-              <span>AI RETENTION RECOMMENDATIONS</span>
-              <strong>{result.risk_level || '—'} Risk</strong>
-            </div>
-
-            {result.pending ? (
-              <p className="retention-muted" role="status">Preparing recommendations...</p>
-            ) : result.insight_error ? (
-              <div className="api-notice api-error" role="alert">
-                <div>
-                  <strong>Recommendations unavailable</strong>
-                  <p>{result.insight_error}</p>
-                </div>
-                <button type="button" disabled={loading} onClick={retryRecommendations}>
-                  Retry recommendations
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="retention-recommendations">
-                  <strong>Select actions for the retention plan</strong>
-
-                  {(result.retention_recommendations || []).length === 0 ? (
-                    <p className="retention-muted">
-                      No rule-based recommendations were generated for this employee.
-                      You can still create a plan and add HR notes.
-                    </p>
-                  ) : (
-                    result.retention_recommendations.map((item, index) => (
-                      <label className="retention-action" key={`${item.feature}-${index}`}>
-                        <input
-                          type="checkbox"
-                          disabled={savingPlan || planCreated}
-                          checked={selectedActions.includes(item.recommended_action)}
-                          onChange={(event) => {
-                            setSelectedActions(current =>
-                              event.target.checked
-                                ? [...current, item.recommended_action]
-                                : current.filter(action => action !== item.recommended_action)
-                            )
-                          }}
-                        />
-                        <span>
-                          <b>{item.priority} priority · {item.feature}</b>
-                          <small>{item.recommended_action}</small>
-                        </span>
-                      </label>
-                    ))
-                  )}
-                </div>
-
-                <div className="form-group">
-                  <label>Target review date</label>
-                  <input
-                    type="date"
-                    disabled={savingPlan || planCreated}
-                    value={targetDate}
-                    onChange={event => setTargetDate(event.target.value)}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>HR notes</label>
-                  <textarea
-                    rows="3"
-                    disabled={savingPlan || planCreated}
-                    maxLength={4000}
-                    value={notes}
-                    onChange={event => setNotes(event.target.value)}
-                    placeholder="Add context, agreed support or follow-up details..."
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  className="retention-primary"
-                  onClick={handleCreateRetentionPlan}
-                  disabled={savingPlan || planCreated}
-                >
-                  {savingPlan
-                    ? 'Saving plan...'
-                    : planCreated
-                      ? 'Retention Plan Created'
-                      : 'Create Retention Plan'}
-                </button>
-
-                {planMessage && (
-                  <p className="retention-muted">{planMessage}</p>
-                )}
-
-                {planCreated && (
-                  <button
-                    type="button"
-                    onClick={onOpenRetentionPlans}
-                  >
-                    View Retention Plans
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  )
+const Overview = lazy(() => import('./Overview'))
+const Employees = lazy(() => import('./Employees'))
+const Profile = lazy(() => import('./Employees').then((m) => ({ default: m.Profile })))
+const ImportPage = lazy(() => import('./ImportPage'))
+const Predictions = lazy(() => import('./Predictions'))
+const Performance = lazy(() => import('./Performance'))
+const PlanForm = lazy(() => import('./PlanForm'))
+const Outcomes = lazy(() => import('./Outcomes'))
+const Reports = lazy(() => import('./Reports'))
+const groups = {
+  Workspace: [
+    ['Overview', LayoutDashboard, Overview],
+    ['Employees', Users, Employees],
+    ['Import & Bulk Prediction', FileUp, ImportPage],
+    ['Employee Analytics', ChartColumnBig, EmployeeAnalyticsPage],
+  ],
+  'AI Intelligence': [
+    ['Predictions', ScanLine, Predictions],
+    ['Risk Analytics', ShieldAlert, RiskAnalyticsPage],
+    ['What-If Simulator', SlidersHorizontal, WhatIfSimulatorPage],
+    ['Model Insights', BrainCircuit, ModelInsightsPage],
+    ['Model Performance', ChartSpline, Performance],
+  ],
+  Retention: [
+    ['Retention Plans', ListChecks, RetentionPlansPage],
+    ['Retention Outcomes', Target, Outcomes],
+  ],
+  Reporting: [
+    ['Prediction History', History, PredictionHistoryPage],
+    ['Historical Analytics', CalendarRange, Trends],
+    ['Activity Log', ClipboardList, Activity],
+    ['Reports & Exports', FileBarChart, Reports],
+  ],
+  Account: [
+    ['Workspace Settings', Settings, SettingsPage],
+    ['My Account', UserCircle, SettingsPage],
+    ['Getting Started', BookOpen, Guide],
+  ],
 }
-
-
-const navigation = [
-  { name: 'Overview', icon: '◫' },
-  { name: 'Employee Analytics', icon: '♙' },
-  { name: 'Predictions', icon: '◎' },
-  { name: 'What-if Simulator', icon: '↗' },
-  { name: 'Retention Plans', icon: '✧' },
-  { name: 'Model Insights', icon: '⌘' },
-  { name: 'Prediction History', icon: '◷' },
-  { name: 'Risk Analytics', icon: '\u25F4' },
-]
-
-function slug(page) {
-  return page.toLowerCase().replaceAll(' ', '-')
+const pages = Object.values(groups).flat()
+const slug = (name) => name.toLowerCase().replaceAll(' & ', '-').replaceAll(' ', '-')
+const currentPage = () => pages.find(([n]) => slug(n) === location.hash.slice(1))?.[0] || 'Overview'
+function pref(k, v) {
+  try {
+    if (v !== undefined) localStorage.setItem('retainai.' + k, v)
+    return localStorage.getItem('retainai.' + k)
+  } catch {
+    return null
+  }
 }
-
-function currentPage() {
-  return navigation.find(item => slug(item.name) === location.hash.slice(1))?.name || 'Overview'
-}
-
-function setActivePage(page) {
-  location.hash = slug(page)
-}
-
 function lockedOnReload() {
   try {
     return sessionStorage.getItem('retainai.private') === 'yes'
@@ -525,384 +123,570 @@ class PageBoundary extends Component {
   }
 }
 
-function App() {
-  const [activePage, selectPage] = useState(currentPage)
-  const [darkMode, setDarkMode] = useState(true)
-  const [account, showAccount] = useState(false)
-  const [signedIn, setSignedIn] = useState(false)
-  const [locked, setLocked] = useState(lockedOnReload)
-
+export default function App() {
+  const [session, sign] = useState(currentSession),
+    [locked, lock] = useState(() => !session && lockedOnReload()),
+    [account, show] = useState(false)
+  const [dark, theme] = useState(() => pref('theme') !== 'light'),
+    [small, collapse] = useState(() => pref('rail') === '1')
+  const { status, check } = useConnection()
+  const [route, routeTo] = useState(location.hash)
   useEffect(() => {
-    const navigate = () => selectPage(currentPage())
-    function updateWorkspace() {
-      const authenticated = Boolean(currentSession())
-      setSignedIn(authenticated)
-      setLocked(!authenticated)
-      try {
-        sessionStorage.setItem('retainai.private', authenticated ? 'yes' : 'no')
-      } catch { /* Storage can be disabled. No credential is persisted. */ }
+    function navigate() {
+      routeTo(location.hash)
+      show(false)
+      window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', navigate)
-    window.addEventListener('workspacechange', updateWorkspace)
-    return () => {
-      window.removeEventListener('hashchange', navigate)
-      window.removeEventListener('workspacechange', updateWorkspace)
-    }
+    return () => window.removeEventListener('hashchange', navigate)
   }, [])
-
-  function closeAccount() {
-    setLocked(false)
-    showAccount(false)
-    if (!currentSession()) {
-      try { sessionStorage.removeItem('retainai.private') } catch { /* Storage disabled. */ }
-    }
+  function toggle() {
+    theme(!dark)
+    pref('theme', dark ? 'light' : 'dark')
   }
-
-  const { status, check } = useConnection()
-  const connected = status === 'Online'
-  const unavailable = status === 'Unavailable' || status === 'Offline'
-
+  const isPublic =
+    locked ||
+    (!session &&
+      [
+        '',
+        '#home',
+        '#sign-in',
+        '#register',
+        '#forgot-password',
+        '#verify-email',
+        '#reset-password',
+      ].includes(route))
+  function guest() {
+    close()
+    location.assign('#overview')
+  }
+  useEffect(() => {
+    function update() {
+      const token = currentSession()
+      sign(token)
+      lock(!token)
+      show(false)
+      try {
+        sessionStorage.setItem('retainai.private', token ? 'yes' : 'no')
+      } catch {
+        /* optional */
+      }
+    }
+    window.addEventListener('workspacechange', update)
+    return () => window.removeEventListener('workspacechange', update)
+  }, [])
+  function close() {
+    show(false)
+    lock(false)
+    if (!currentSession())
+      try {
+        sessionStorage.removeItem('retainai.private')
+      } catch {
+        /* optional */
+      }
+  }
   return (
-    <div className={darkMode ? 'app dark' : 'app light'} data-connection={status}>
-
-      {(account || locked) && (
-        <WorkspaceDialog signedIn={signedIn} locked={locked} onClose={closeAccount} />
-      )}
-
-      {/* SIDEBAR */}
-      <aside className="sidebar">
-
-        <div className="brand">
-          <div className="brand-icon">E</div>
-          <div>
-            <h2>RetainAI</h2>
-            <span>INTELLIGENCE PLATFORM</span>
-          </div>
-        </div>
-
-        <div className="workspace">
-          <span className="workspace-dot"></span>
-          HR WORKSPACE
-        </div>
-
-        <p className="nav-heading">WORKSPACE</p>
-
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.name}
-              aria-label={item.name}
-              aria-current={activePage === item.name ? 'page' : undefined}
-              title={item.name}
-              className={`nav-item ${activePage === item.name ? 'active' : ''}`}
-              onClick={() => setActivePage(item.name)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.name}
-              {item.name === 'Predictions' && (
-                <span className="nav-badge">AI</span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="system-status">
-            <span className="status-dot"></span>
-            <div>
-              <strong>AI Engine {status}</strong>
-              <small>{connected ? 'API connected' : unavailable ? 'Connection interrupted' : 'Checking server'}</small>
-            </div>
-          </div>
-
-          <button className="profile" onClick={() => showAccount(true)}>
-            <div className="avatar">HR</div>
-            <div className="profile-info">
-              <strong>{signedIn ? 'Passkey workspace' : 'Demo workspace'}</strong>
-              <small>{signedIn ? 'Manage session' : 'Sign in with a passkey'}</small>
-            </div>
-            <span className="profile-menu">•••</span>
-          </button>
-        </div>
-
-      </aside>
-
-      {/* MAIN CONTENT */}
-      <main className="main-content">
-
-        <header className="topbar">
-          <div>
-            <p className="breadcrumb">Workspace / <span>{activePage}</span></p>
-            <h1>{activePage}</h1>
-          </div>
-
-          <div className="topbar-actions">
-            <span className="live-indicator">
-              <span></span> {connected ? 'LIVE DASHBOARD' : status.toUpperCase()}
-            </span>
-
-            <button
-              className="theme-button"
-              onClick={() => setDarkMode(!darkMode)}
-              title="Toggle theme"
-              aria-label="Toggle theme" aria-pressed={darkMode}
-            >
-              {darkMode ? '☀' : '☾'}
-            </button>
-
-            <button className="top-avatar" onClick={() => showAccount(true)}
-              title="Workspace and sign-in" aria-label="Workspace and sign-in">{signedIn ? 'Me' : 'HR'}</button>
-          </div>
-        </header>
-
-        {status === 'Connecting' && (
-          <div className="api-notice" role="status">
-            <span className="api-spinner" aria-hidden="true" />
-            <div>
-              <strong>Connecting to the AI engine</strong>
-              <p>The server may be waking up. This can take about two minutes.</p>
-            </div>
-          </div>
-        )}
-        {unavailable && (
-          <div className="api-notice api-error" role="status">
-            <div>
-              <strong>{status === 'Offline' ? 'You are offline' : 'Server connection interrupted'}</strong>
-              <p>Check your connection. Checking the server again will not repeat any saves.</p>
-            </div>
-            <button type="button" onClick={check}>Check connection</button>
-          </div>
-        )}
-
-        <PageBoundary key={activePage}>
-        <Suspense key={signedIn ? 'private' : 'demo'} fallback={<p role="status">Loading dashboard...</p>}>
-        {!locked && (activePage === 'Overview' ? (
-
-          <>
-            {/* WELCOME SECTION */}
-            <section className="welcome-section">
-              <div>
-                <p className="eyebrow">INTELLIGENT WORKFORCE ANALYTICS</p>
-                <h2>Welcome to your <span>AI workspace.</span></h2>
-                <p className="welcome-description">
-                  Monitor employee trends, understand attrition patterns,
-                  and explore intelligent retention insights.
-                </p>
-              </div>
-
-              <div className="welcome-decoration">
-                <div className="orbit orbit-one"></div>
-                <div className="orbit orbit-two"></div>
-                <div className="orbit-core">✦</div>
-              </div>
-            </section>
-
-            {/* STATISTICS */}
-            <section className="stats-grid">
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Total Employees</span>
-                  <span className="stat-icon purple">♙</span>
-                </div>
-                <h2>1,470</h2>
-                <p className="stat-note">Benchmark workforce dataset</p>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Employees Stayed</span>
-                  <span className="stat-icon green">✓</span>
-                </div>
-                <h2>1,233</h2>
-                <p className="stat-note">83.88% of employees</p>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Employees Left</span>
-                  <span className="stat-icon red">↗</span>
-                </div>
-                <h2>237</h2>
-                <p className="stat-note">16.12% attrition rate</p>
-              </div>
-
-              <div className="stat-card">
-                <div className="stat-top">
-                  <span>Model ROC-AUC</span>
-                  <span className="stat-icon cyan">✧</span>
-                </div>
-                <h2>0.80</h2>
-                <p className="stat-note">Logistic Regression</p>
-              </div>
-
-            </section>
-
-            {/* ANALYTICS */}
-            <section className="analytics-grid">
-
-              <div className="panel attrition-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h3>Attrition Overview</h3>
-                    <p>Employee distribution across the workforce</p>
-                  </div>
-                  <span className="panel-menu">•••</span>
-                </div>
-
-                <div className="donut-area">
-                  <div className="donut-chart">
-                    <div className="donut-center">
-                      <strong>16.12%</strong>
-                      <span>Attrition</span>
-                    </div>
-                  </div>
-
-                  <div className="chart-legend">
-                    <div>
-                      <span className="legend-dot stayed"></span>
-                      <div>
-                        <strong>Stayed</strong>
-                        <small>1,233 employees</small>
-                      </div>
-                    </div>
-
-                    <div>
-                      <span className="legend-dot left"></span>
-                      <div>
-                        <strong>Left</strong>
-                        <small>237 employees</small>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="panel department-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h3>Department Overview</h3>
-                    <p>Employee distribution by department</p>
-                  </div>
-                  <span className="panel-menu">•••</span>
-                </div>
-
-                <div className="department-list">
-                  <div className="department-item">
-                    <div className="department-label">
-                      <span>Research & Development</span>
-                      <strong>961</strong>
-                    </div>
-                    <div className="progress-track">
-                      <div className="progress-fill purple-fill" style={{ width: '65.4%' }}></div>
-                    </div>
-                  </div>
-
-                  <div className="department-item">
-                    <div className="department-label">
-                      <span>Sales</span>
-                      <strong>446</strong>
-                    </div>
-                    <div className="progress-track">
-                      <div className="progress-fill cyan-fill" style={{ width: '30.3%' }}></div>
-                    </div>
-                  </div>
-
-                  <div className="department-item">
-                    <div className="department-label">
-                      <span>Human Resources</span>
-                      <strong>63</strong>
-                    </div>
-                    <div className="progress-track">
-                      <div className="progress-fill pink-fill" style={{ width: '4.3%' }}></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </section>
-
-            {/* BOTTOM SECTION */}
-            <section className="bottom-grid">
-
-              <div className="panel insight-panel">
-                <div className="insight-icon">✦</div>
-                <div>
-                  <p className="eyebrow">AI INSIGHT</p>
-                  <h3>Understand employee retention better.</h3>
-                  <p>
-                    Explore employee satisfaction, overtime, and career
-                    development patterns to understand workforce trends.
-                  </p>
-                </div>
-              </div>
-
-              <div className="panel model-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h3>Model Information</h3>
-                    <p>Current prediction engine</p>
-                  </div>
-                  <span className="online-tag">{status.toUpperCase()}</span>
-                </div>
-
-                <div className="model-details">
-                  <span>Algorithm</span>
-                  <strong>Logistic Regression</strong>
-                </div>
-
-                <div className="model-details">
-                  <span>Evaluation ROC-AUC</span>
-                  <strong>0.8004</strong>
-                </div>
-
-                <div className="model-details">
-                  <span>Evaluation threshold</span>
-                  <strong>60%</strong>
-                </div>
-              </div>
-
-            </section>
-
-            <footer className="footer">
-              Employee Retention AI <span>•</span> Academic project
-              <span className="footer-right">AI predictions are estimates, not certainty.</span>
-            </footer>
-          </>
-
-        ) : activePage === 'Employee Analytics' ? (
-
-          <EmployeeAnalyticsPage />
-
-        ) : activePage === 'Predictions' ? (
-
-          <PredictionsPage onOpenRetentionPlans={() => setActivePage('Retention Plans')} />
-
-        ) : activePage === 'What-if Simulator' ? (
-
-          <WhatIfSimulatorPage status={status} />
-
-        ) : activePage === 'Model Insights' ? (
-
-          <ModelInsightsPage />
-
-        ) : activePage === 'Prediction History' ? (
-
-          <PredictionHistoryPage />
-
-        ) : activePage === 'Risk Analytics' ? (
-
-          <RiskAnalyticsPage />
-
-        ) : (
-          <RetentionPlansPage />
-        ))}
+    <div
+      className={'app ' + (dark ? 'dark' : 'light') + (small ? ' compact' : '')}
+      data-connection={status}
+    >
+      {isPublic ? (
+        <Suspense fallback={<Loading />}>
+          <Public dark={dark} toggle={toggle} route={route} expired={locked} guest={guest} />
         </Suspense>
-        </PageBoundary>
-
-      </main>
+      ) : (
+        <Workspace
+          key={session || 'demo'}
+          signed={!!session}
+          account={() => show(true)}
+          {...{ status, check, dark, small }}
+          toggle={() => {
+            theme(!dark)
+            pref('theme', dark ? 'light' : 'dark')
+          }}
+          shrink={() => {
+            collapse(!small)
+            pref('rail', small ? '0' : '1')
+          }}
+        />
+      )}
+      {!isPublic && account && <WorkspaceDialog signedIn={!!session} locked={locked} onClose={close} />}
     </div>
   )
 }
-
-export default App
+function NavGroup({ name, active, compact, children }) {
+  const key = 'navigation.' + name
+  const [closed, collapse] = useState(() => pref(key) === 'closed')
+  const [wasActive, remember] = useState(active)
+  const [override, allow] = useState(false)
+  if (wasActive !== active) {
+    remember(active)
+    allow(false)
+  }
+  const expanded = compact || !closed || (active && !override)
+  return (
+    <div>
+      <button
+        className="section-toggle"
+        aria-expanded={expanded}
+        onClick={() => {
+          collapse(expanded)
+          allow(true)
+          pref(key, expanded ? 'closed' : 'open')
+        }}
+      >
+        {name}
+        <ChevronDown />
+      </button>
+      {expanded && children}
+    </div>
+  )
+}
+function Workspace({ signed, account, status, check, dark, small, toggle, shrink }) {
+  const [page, set] = useState(currentPage),
+    [drawer, open] = useState(false),
+    [pop, menu] = useState(''),
+    [profile, view] = useState(null),
+    [plan, create] = useState(null),
+    [target, select] = useState(null)
+  const [toast, say] = useState(''),
+    [failures, record] = useState([]),
+    timer = useRef(),
+    nav = useRef()
+  const work = useApiRead('/api/work'),
+    plans = useApiRead('/api/retention-plans')
+  const [updated, update] = useState({}),
+    revision = useRef(0)
+  const data = updated.data || work.data,
+    items = updated.plans || plans.data?.plans || []
+  const people = data?.people.filter((p) => !p.archived) || []
+  const name = data?.settings.label || (signed ? 'Private workspace' : 'Browser demo')
+  function notify(message, error = false) {
+    say(message)
+    if (error) record((old) => [message, ...old].slice(0, 5))
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => say(''), 4800)
+  }
+  async function refresh(message) {
+    const id = ++revision.current
+    if (message) notify(message)
+    try {
+      const [data, plans] = await Promise.all([api('/api/work'), api('/api/retention-plans')])
+      if (id === revision.current) update({ data, plans: plans.plans })
+    } catch {
+      notify('Refresh failed. Reload before making another change.', true)
+    }
+  }
+  function go(name, person = null) {
+    menu('')
+    view(null)
+    create(null)
+    select(person)
+    set(name)
+    open(false)
+    location.assign('#' + slug(name))
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    function change() {
+      if (currentPage() !== page) select(null)
+      set(currentPage())
+      view(null)
+      create(null)
+      open(false)
+      menu('')
+      window.scrollTo(0, 0)
+    }
+    function escape(e) {
+      if (e.key === 'Escape') {
+        menu('')
+        open(false)
+      }
+    }
+    function wide() {
+      if (window.innerWidth > 1000) open(false)
+    }
+    window.addEventListener('resize', wide)
+    function outside(e) {
+      if (!e.target.closest('.popover,.trigger,.search')) menu('')
+    }
+    window.addEventListener('hashchange', change)
+    window.addEventListener('keydown', escape)
+    document.addEventListener('click', outside)
+    return () => {
+      window.removeEventListener('resize', wide)
+      window.removeEventListener('hashchange', change)
+      window.removeEventListener('keydown', escape)
+      document.removeEventListener('click', outside)
+    }
+  }, [page])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (drawer) nav.current.querySelector('button').focus()
+  }, [drawer])
+  const group = Object.keys(groups).find((k) => groups[k].some(([n]) => n === page)),
+    Page = pages.find(([n]) => page === n)[2]
+  const [day, setDay] = useState(today)
+  useEffect(() => {
+    let handle
+    function sync() {
+      clearTimeout(handle)
+      const now = new Date()
+      setDay(today(now))
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      handle = setTimeout(sync, Math.min(60000, midnight - now + 100))
+    }
+    sync()
+    window.addEventListener('focus', sync)
+    return () => {
+      clearTimeout(handle)
+      window.removeEventListener('focus', sync)
+    }
+  }, [])
+  const due = outstanding(items, day)
+  const alerts = [
+    ...failures.map((m) => [m, page, true]),
+    ...due
+      .filter((p) => (Date.parse(p.due) - Date.parse(day)) / 86400000 <= 7)
+      .map((p) => [
+        'Plan #' + p.id + ' · ' + displayDate(p.due),
+        'Retention Plans',
+        p.updated_at > (data?.settings.seen || '') || day > dayKey(data?.settings.seen),
+        p,
+      ]),
+    ...(data?.imports || []).map((i) => [
+      i.count + ' imported · ' + stamp(i.created),
+      'Import & Bulk Prediction',
+      i.created > (data.settings.seen || ''),
+    ]),
+  ]
+  const ctx = {
+    ...data,
+    name,
+    signed,
+    account,
+    refresh,
+    people,
+    all: data?.people || [],
+    plans: items,
+    due,
+    day,
+    go,
+    page,
+    target,
+    view,
+    create,
+    notify,
+  }
+  const flip = (k) => menu(pop === k ? '' : k)
+  return (
+    <Context.Provider value={ctx}>
+      {drawer && <button className="veil" aria-label="Close navigation" onClick={() => open(false)} />}
+      <aside ref={nav} className={drawer ? 'open' : ''} aria-label="Main navigation">
+        <div className="brand">
+          <span>
+            <Layers />
+          </span>
+          <b>
+            Retain<strong>AI</strong>
+          </b>
+          <button
+            className="icon"
+            title="Toggle sidebar"
+            aria-label={drawer ? 'Close navigation' : small ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => {
+              if (!drawer) shrink()
+              open(false)
+            }}
+          >
+            <PanelLeft />
+          </button>
+        </div>
+        <nav aria-label="Dashboard sections">
+          {Object.entries(groups).map(([k, list]) => (
+            <NavGroup key={k} name={k} active={group === k} compact={small && !drawer}>
+              {list.map(([n, Icon]) => (
+                <a
+                  key={n}
+                  href={'#' + slug(n)}
+                  title={n}
+                  aria-label={n}
+                  aria-current={page === n ? 'page' : undefined}
+                  className="nav-item"
+                  onClick={(e) => {
+                    if (!e.ctrlKey && !e.metaKey) {
+                      e.preventDefault()
+                      go(n)
+                    }
+                  }}
+                >
+                  <Icon />
+                  <span>{n}</span>
+                </a>
+              ))}
+            </NavGroup>
+          ))}
+        </nav>
+        <button className="who" title="Workspace account" aria-label="Workspace account" onClick={account}>
+          <UserCircle />
+          <span>
+            {signed ? 'Private account' : 'Demo workspace'}
+            <small>{signed ? 'Private access' : 'Benchmark data'}</small>
+          </span>
+          <ChevronDown />
+        </button>
+      </aside>
+      <div className="body" inert={drawer}>
+        <div className="top">
+          <button
+            className="mobile"
+            aria-label="Open navigation"
+            aria-expanded={drawer}
+            onClick={() => open(true)}
+          >
+            <Menu />
+          </button>
+          <button className="workspace" aria-label="Switch workspace" onClick={account}>
+            <Layers />
+            <span>{name}</span>
+            <ChevronDown />
+          </button>
+          <SearchBox active={pop === 'search'} menu={menu} />
+          <button
+            title="Check backend connection"
+            aria-label={'Backend ' + status}
+            className="connection"
+            onClick={check}
+          >
+            <i />
+            {status}
+          </button>
+          <button
+            className="icon theme-button"
+            title="Switch theme"
+            aria-label="Switch theme"
+            onClick={toggle}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
+          <button className="icon trigger bell" aria-label="Notifications" onClick={() => flip('alerts')}>
+            <Bell />
+            {alerts.some((a) => a[2]) && <i />}
+          </button>
+          <button className="top-avatar trigger" aria-label="Profile menu" onClick={() => flip('profile')}>
+            <UserCircle />
+          </button>
+          {pop === 'profile' && (
+            <div className="popover">
+              <b>{name}</b>
+              <button onClick={() => go('Getting Started')}>Getting Started</button>
+              {!signed && (
+                <a className="link" href="#home">
+                  RetainAI home
+                </a>
+              )}
+              <button onClick={() => go('My Account')}>My Account</button>
+              <button onClick={() => go('Workspace Settings')}>Workspace Settings</button>
+              <button
+                onClick={() => {
+                  menu('')
+                  account()
+                }}
+              >
+                {signed ? 'Sign out' : 'Sign in or create passkey'}
+              </button>
+            </div>
+          )}
+          {pop === 'alerts' && (
+            <div className="popover">
+              <b>Notifications</b>
+              <small>Reviews through the next 7 days · {zone()}</small>
+              {alerts.length ? (
+                <>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await post(
+                          '/api/work/settings',
+                          { label: data.settings.label || '', read: true },
+                          'PATCH',
+                        )
+                        record([])
+                        refresh('Marked as read')
+                      } catch (e) {
+                        notify(e.message, true)
+                      }
+                    }}
+                  >
+                    <Check />
+                    Mark all read
+                  </button>
+                  {alerts.map(([m, n, , review], i) => (
+                    <button key={i} onClick={() => go(n, review ? { plan: review.id } : null)}>
+                      {review && <ReviewBadge state={review.review} />}
+                      {m}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <Empty>No recent alerts</Empty>
+              )}
+            </div>
+          )}
+        </div>
+        <main>
+          <div className="crumb">
+            {group} <ArrowRight />
+            {page}
+          </div>
+          <header className="title">
+            <h1>{page}</h1>
+            <span className="mode">{signed ? 'Private · Fictional records' : 'Demo · IBM benchmark'}</span>
+          </header>
+          {['Offline', 'Unavailable', 'Connecting'].includes(status) && (
+            <ErrorText error={'Backend ' + status.toLowerCase()} retry={check} />
+          )}
+          <PageBoundary key={page}>
+            <Suspense fallback={<Loading />}>
+              {(!data && work.error) || (!plans.data && !updated.plans && plans.error) ? (
+                <ErrorText
+                  error={work.error || plans.error}
+                  retry={() => {
+                    work.retry()
+                    plans.retry()
+                  }}
+                />
+              ) : !data || (!plans.data && !updated.plans) ? (
+                <Loading />
+              ) : (
+                <div className="stack enter">
+                  {page === 'Overview' && <Welcome />}
+                  <Page
+                    key={
+                      target?.id ||
+                      target?.plan ||
+                      target?.review ||
+                      target?.status ||
+                      target?.risk ||
+                      'start'
+                    }
+                  />
+                </div>
+              )}
+              {profile && <Profile person={profile} />}
+              {plan && <PlanForm initial={plan} />}
+            </Suspense>
+          </PageBoundary>
+          <div className="footnote">
+            RetainAI v1.1 · Fictional data only. Model estimates support human review.
+          </div>
+        </main>
+      </div>
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </Context.Provider>
+  )
+}
+function SearchBox({ active, menu }) {
+  const { people, view } = useWork(),
+    [q, set] = useState(''),
+    [term, query] = useState(''),
+    [index, focus] = useState(0)
+  useEffect(() => {
+    const t = setTimeout(() => query(q), 180)
+    return () => clearTimeout(t)
+  }, [q])
+  const list = active && term ? people.filter((p) => matches(p, term)).slice(0, 6) : []
+  function pick(p) {
+    if (p) {
+      view(p)
+      set('')
+      menu('')
+    }
+  }
+  return (
+    <div className="search">
+      <Search />
+      <input
+        value={q}
+        role="combobox"
+        aria-label="Search employees"
+        aria-expanded={!!(active && q)}
+        aria-controls="matches"
+        aria-activedescendant={list[index] ? 'match' + index : undefined}
+        onFocus={() => menu('search')}
+        onChange={(e) => {
+          set(e.target.value)
+          menu('search')
+          focus(0)
+        }}
+        placeholder="Search employees, roles or departments"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') pick(list[index])
+          if (e.key.startsWith('Arrow') && list.length) {
+            e.preventDefault()
+            focus((index + (e.key === 'ArrowUp' ? -1 : 1) + list.length) % list.length)
+          }
+        }}
+      />
+      {active && q && (
+        <div className="popover" id="matches" role="listbox">
+          {list.map((p, i) => (
+            <button
+              role="option"
+              id={'match' + i}
+              aria-selected={index === i}
+              key={p.id}
+              onClick={() => pick(p)}
+            >
+              {label(p)} · {p.employee_data.JobRole}
+            </button>
+          ))}
+          {!list.length && <small>{q !== term ? 'Searching…' : 'No employees found'}</small>}
+        </div>
+      )}
+    </div>
+  )
+}
+function SettingsPage() {
+  const { settings, name, signed, page, account, refresh } = useWork(),
+    [value, set] = useState(settings.label || ''),
+    t = useTask()
+  return (
+    <>
+      <Panel title={name}>
+        <p>
+          {signed
+            ? 'Your private workspace is separate from the browser demo. Sessions expire after 30 minutes.'
+            : 'Shared browser demo. Clearing site data removes access to your saved demo work. Sign in to open a separate private workspace.'}
+        </p>
+        {page === 'Workspace Settings' && (
+          <div className="row">
+            <label>
+              Workspace label
+              <input value={value} maxLength={60} onChange={(e) => set(e.target.value)} />
+            </label>
+            <button
+              disabled={t.busy}
+              onClick={() =>
+                t.run(async () => {
+                  await post('/api/work/settings', { label: value }, 'PATCH')
+                  refresh('Settings saved')
+                })
+              }
+            >
+              Save settings
+            </button>
+          </div>
+        )}
+        <button className="primary" onClick={account}>
+          {signed ? 'Switch to demo or sign out' : 'Sign in or create an account'}
+        </button>
+      </Panel>
+      {page === 'Workspace Settings' ? <Thresholds /> : signed && <Methods />}
+    </>
+  )
+}

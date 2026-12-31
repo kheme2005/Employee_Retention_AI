@@ -1,4 +1,5 @@
 ﻿
+from backend.policy import Policy,DEFAULT
 from functools import lru_cache
 
 import numpy as np
@@ -219,7 +220,7 @@ def generate_retention_recommendations(row, contributions):
     return recommendations[:5]
 
 
-def generate_employee_insight(employee_features):
+def generate_employee_insight(employee_features,limits=DEFAULT):
     transformed = transform(employee_features)
 
     shap_values = np.asarray(
@@ -240,8 +241,10 @@ def generate_employee_insight(employee_features):
     )
 
     return {
-        **result_fields(probability),
+        **result_fields(probability,limits),
         "top_contributors": contributions[:12],
+        "waterfall": contributions,
+        "baseline": float(get_explainer().expected_value),
         "retention_recommendations": recommendations,
         "recommendation_count": len(recommendations),
         "explanation_scale": "SHAP contributions are in log-odds.",
@@ -300,7 +303,7 @@ def get_model_insights():
 
 
 @router.get("/employee/{employee_number}")
-def explain_employee(employee_number: int):
+def explain_employee(employee_number: int,limits:Policy=DEFAULT):
     try:
         matches = df[df["EmployeeNumber"] == employee_number]
 
@@ -311,7 +314,7 @@ def explain_employee(employee_number: int):
             )
 
         employee_features = matches[FEATURE_COLUMNS]
-        result = generate_employee_insight(employee_features)
+        result = generate_employee_insight(employee_features,limits)
 
         row = matches.iloc[0]
         result.update({
@@ -329,9 +332,9 @@ def explain_employee(employee_number: int):
 
 
 @router.post("/manual")
-def explain_manual_employee(request: ManualInsightRequest):
+def explain_manual_employee(request: ManualInsightRequest,limits:Policy=DEFAULT):
     try:
-        result = generate_employee_insight(prepare_features(request.employee_data))
+        result = generate_employee_insight(prepare_features(request.employee_data),limits)
         result["employee_data"] = request.employee_data.model_dump()
         result["source_type"] = "Manual"
 

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
+import hashlib
 import joblib
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -12,6 +13,7 @@ from src.employee_features import add_employee_features
 BASE_DIR = Path(__file__).resolve().parent.parent
 df = pd.read_csv(BASE_DIR / "data/processed/feature_engineered_data.csv")
 model = joblib.load(BASE_DIR / "models/best_model_react.pkl")
+MODEL_VERSION = "LR-" + hashlib.sha256((BASE_DIR / "models/best_model_react.pkl").read_bytes()).hexdigest()[:10]
 FEATURE_COLUMNS = list(model.feature_names_in_)
 # train_model_react.py encodes Attrition=Yes as 1.
 POSITIVE_INDEX = list(model.classes_).index(1)
@@ -134,25 +136,25 @@ def score(features):
     return float(probabilities(features)[0])
 
 
-def classify_risk(probability):
-    if probability >= THRESHOLD:
+def classify_risk(probability,limits=(30,60)):
+    if probability >= limits[1]/100:
         return "High"
-    if probability >= MEDIUM_THRESHOLD:
+    if probability >= limits[0]/100:
         return "Medium"
     return "Low"
 
 
-def prediction(probability):
-    return "Likely to Leave" if probability >= THRESHOLD else "Likely to Stay"
+def prediction(probability,limits=(30,60)):
+    return "Likely to Leave" if probability >= limits[1]/100 else "Likely to Stay"
 
 
 def percentage(probability):
     return round(float(probability) * 100, 2)
 
 
-def result_fields(probability):
+def result_fields(probability,limits=(30,60)):
     return {
-        "prediction": prediction(probability),
-        "risk_level": classify_risk(probability),
+        "prediction": prediction(probability,limits),
+        "risk_level": classify_risk(probability,limits),
         "attrition_probability": percentage(probability),
     }

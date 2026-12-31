@@ -9,3 +9,10 @@ scipy==1.18.1
 psycopg[binary]>=3.2,<4
 shap>=0.46,<1.0
 webauthn==2.8.0
+openpyxl==3.1.5
+defusedxml==0.7.1
+reportlab==5.2.0
+argon2-cffi==25.1.0
+google-auth[requests]==2.63.7
+requests>=2.32.4,<3
+email-validator==2.4.0

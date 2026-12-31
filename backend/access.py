@@ -37,3 +37,17 @@ def record_workspace(
 
 
 Workspace = Annotated[str, Depends(record_workspace)]
+
+
+def verify_link(db, owner, person_id, snapshot):
+    if not person_id:
+        return
+    import json
+    from backend.database import placeholder
+    mark = placeholder()
+    row = db.execute(f"SELECT employee_data FROM people WHERE workspace_id={mark} AND id={mark} AND archived=0",
+                     (owner, str(person_id))).fetchone()
+    if not row:
+        raise HTTPException(404, "Employee unavailable.")
+    if json.loads(row["employee_data"]) != snapshot.model_dump():
+        raise HTTPException(409, "Employee changed. Reload the profile and try again.")

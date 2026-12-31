@@ -1,5 +1,10 @@
 ﻿import json
+from backend.activity import log
+from backend.policy import thresholds
 from datetime import datetime, timezone
+from uuid import UUID
+from backend.access import verify_link
+from backend.scoring import MODEL_VERSION
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -13,6 +18,8 @@ from backend.scoring import (
 router = APIRouter(prefix="/api/history", tags=["Prediction History"])
 
 class HistoryInput(BaseModel):
+    person_id: UUID | None = None
+    benchmark_number: int | None = Field(default=None,gt=0)
     employee_data: EmployeeInput
     prediction: str = Field(min_length=1)
     attrition_probability: float = Field(ge=0, le=100)
@@ -45,10 +52,16 @@ def get_legacy_prediction(item: dict) -> str:
 @router.post("")
 def save_prediction(record: HistoryInput, workspace: Workspace):
     # Derive new records from the validated snapshot before display rounding.
-    result = result_fields(score(prepare_features(record.employee_data)))
+    limits=thresholds(workspace)
+    result = result_fields(score(prepare_features(record.employee_data)),limits)
     connection = get_connection()
 
     try:
+        verify_link(connection, workspace, record.person_id, record.employee_data)
+        if record.benchmark_number:
+            from backend.simulator import get_employee_row, get_original_employee_data
+            if workspace.startswith("user_") or get_original_employee_data(get_employee_row(record.benchmark_number)) != record.employee_data.model_dump():
+                raise HTTPException(422, "Invalid benchmark link.")
         now_utc = datetime.now(timezone.utc)
         created_at = now_utc.isoformat(timespec="seconds")
         prediction_date = datetime.now().astimezone().strftime(
@@ -61,9 +74,9 @@ def save_prediction(record: HistoryInput, workspace: Workspace):
             INSERT INTO prediction_history (
                 prediction_date, risk_category, created_at,
                 department, job_role, prediction,
-                attrition_probability, threshold, employee_data, workspace_id
+                attrition_probability, threshold, employee_data, workspace_id, person_id, benchmark_number, model_version,medium_threshold
             )
-            VALUES ({', '.join([placeholder()] * 10)})
+            VALUES ({', '.join([placeholder()] * 14)})
         """
 
         values = (
@@ -74,9 +87,9 @@ def save_prediction(record: HistoryInput, workspace: Workspace):
             record.employee_data.JobRole,
             result["prediction"],
             result["attrition_probability"],
-            percentage(THRESHOLD),
+            limits[1],
             record.employee_data.model_dump_json(),
-            workspace
+            workspace, str(record.person_id) if record.person_id else None, record.benchmark_number, MODEL_VERSION,limits[0]
         )
 
         if USE_POSTGRES:
@@ -89,6 +102,11 @@ def save_prediction(record: HistoryInput, workspace: Workspace):
             cursor = connection.execute(query, values)
             record_id = cursor.lastrowid
 
+        if record.person_id:
+            mark = placeholder()
+            connection.execute(f"UPDATE people SET score_data={mark} WHERE id={mark} AND workspace_id={mark} AND employee_data={mark}",
+                               (json.dumps(result),str(record.person_id),workspace,record.employee_data.model_dump_json()))
+        log(connection,workspace,"Predictions","Prediction saved")
         connection.commit()
 
         return {
@@ -141,9 +159,6 @@ def get_predictions(
 
             if not item.get("prediction"):
                 item["prediction"] = get_legacy_prediction(item)
-
-            if item.get("attrition_probability") is None:
-                item["attrition_probability"] = 0
 
             if item.get("threshold") is None:
                 item["threshold"] = percentage(THRESHOLD)

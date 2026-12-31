@@ -1,4 +1,6 @@
 import hashlib
+from backend.policy import thresholds
+from backend.activity import log
 import json
 from contextlib import closing
 from uuid import UUID
@@ -17,7 +19,13 @@ router = APIRouter(prefix="/api/retention-plans", tags=["Retention Plans"])
 VALID_STATUSES = {"Pending", "In Progress", "Completed"}
 
 
-class RetentionPlanCreate(BaseModel):
+class Details(BaseModel):
+    priority: Literal["Low", "Medium", "High"] = "Medium"
+    assignee: str = Field(default="",max_length=120)
+    follow_up: date | None = None
+
+
+class RetentionPlanCreate(Details):
     employee_number: int = Field(gt=0, strict=True)
     request_id: UUID | None = None
     action_items: list[str] = Field(default_factory=list, max_length=5)
@@ -25,14 +33,17 @@ class RetentionPlanCreate(BaseModel):
     notes: str = Field(default="", max_length=4000)
 
 
-class ManualRetentionPlanCreate(ManualInsightRequest):
+class ManualRetentionPlanCreate(ManualInsightRequest,Details):
+    person_id: UUID | None = None
     request_id: UUID | None = None
     action_items: list[str] = Field(default_factory=list, max_length=5)
     target_date: date | None = None
     notes: str = Field(default="", max_length=4000)
 
 
-class RetentionPlanUpdate(BaseModel):
+class RetentionPlanUpdate(Details):
+    checked: list[int] = Field(default_factory=list,max_length=5)
+    archived: bool = False
     status: Literal["Pending", "In Progress", "Completed"] | None = None
     target_date: date | None = None
     notes: str | None = Field(default=None, max_length=4000)
@@ -41,6 +52,7 @@ class RetentionPlanUpdate(BaseModel):
 def serialize_plan(row):
     item = dict(row)
     item.pop("workspace_id")
+    item["checked"] = json.loads(item.get("checked") or "[]")
 
     raw_actions = item.get("action_items") or "[]"
 
@@ -135,13 +147,15 @@ def list_retention_plans(
 
 @router.post("")
 def create_retention_plan(record: RetentionPlanCreate, workspace: Workspace):
-    insight = explain_employee(record.employee_number)
+    if workspace.startswith("user_"):
+        raise HTTPException(403,"Benchmark plans belong in demo mode.")
+    insight = explain_employee(record.employee_number,thresholds(workspace))
     return save_plan(record, insight, "Dataset", record.employee_number, workspace)
 
 
 @router.post("/manual")
 def create_manual_retention_plan(record: ManualRetentionPlanCreate, workspace: Workspace):
-    return save_plan(record, explain_manual_employee(record), "Manual", None, workspace)
+    return save_plan(record, explain_manual_employee(record,thresholds(workspace)), "Manual", None, workspace)
 
 
 def save_plan(record, insight, source, employee_number, workspace):
@@ -169,22 +183,27 @@ def save_plan(record, insight, source, employee_number, workspace):
             fields["action_items"] = requested
         payload = json.dumps(fields, sort_keys=True)
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
+    person = getattr(record,"person_id",None)
     values = (
         employee_number, employee["Department"], employee["JobRole"],
         insight["risk_level"], insight["attrition_probability"], insight["prediction"],
         "Pending", record.target_date.isoformat() if record.target_date else None,
         record.notes.strip(), json.dumps(selected), now, now, source,
         json.dumps(employee), request_id, fingerprint, workspace,
+        str(person) if person else None,record.priority,record.assignee,record.follow_up.isoformat() if record.follow_up else None,
     )
     mark = placeholder()
     with closing(get_connection()) as db:
+        if person:
+            from backend.access import verify_link
+            verify_link(db, workspace, person, record.employee_data)
         # The unique index arbitrates simultaneous requests, including across workers.
         row = db.execute(f"""
             INSERT INTO retention_plans (
                 employee_number, department, job_role, risk_level,
                 attrition_probability, prediction, status, target_date,
                 notes, action_items, created_at, updated_at, source_type,
-                employee_data, request_id, request_hash, workspace_id
+                employee_data, request_id, request_hash, workspace_id,person_id,priority,assignee,follow_up
             ) VALUES ({", ".join([mark] * len(values))})
             ON CONFLICT (request_id) DO NOTHING RETURNING id
         """, values).fetchone()
@@ -195,6 +214,8 @@ def save_plan(record, insight, source, employee_number, workspace):
             ).fetchone()
             if not row or row["request_hash"] != fingerprint:
                 raise HTTPException(409, "This request ID was already used for a different plan.")
+        else:
+            log(db,workspace,"Plans","Plan created")
         db.commit()
         return {"message": "Retention plan created successfully.", "id": row["id"]}
 
@@ -202,6 +223,19 @@ def save_plan(record, insight, source, employee_number, workspace):
 @router.patch("/{plan_id}")
 def update_retention_plan(plan_id: RecordId, update: RetentionPlanUpdate, workspace: Workspace):
     changes = update.model_dump(exclude_unset=True)
+    if "checked" in changes:
+        with closing(get_connection()) as db:
+            mark = placeholder()
+            row=db.execute(f"SELECT action_items FROM retention_plans WHERE id={mark} AND workspace_id={mark}",(plan_id,workspace)).fetchone()
+            if not row:
+                raise HTTPException(404,"Plan unavailable.")
+            if any(i<0 or i>=len(json.loads(row["action_items"])) for i in changes["checked"]):
+                raise HTTPException(422,"Invalid checklist item.")
+        changes["checked"]=json.dumps(sorted(set(changes["checked"])))
+    if "archived" in changes:
+        changes["archived"]=int(changes["archived"])
+    if changes.get("follow_up"):
+        changes["follow_up"]=changes["follow_up"].isoformat()
 
     if "status" in changes and changes["status"] is None:
         raise HTTPException(422, "Select a valid plan status.")
@@ -241,6 +275,8 @@ def update_retention_plan(plan_id: RecordId, update: RetentionPlanUpdate, worksp
             values
         )
 
+        if cursor.rowcount:
+            log(connection,workspace,"Plans","Plan marked "+changes["status"] if "status" in changes else "Plan updated")
         connection.commit()
 
         if cursor.rowcount == 0:
@@ -262,11 +298,15 @@ def delete_retention_plan(plan_id: RecordId, workspace: Workspace):
     try:
         mark = placeholder()
 
+        if connection.execute(f"SELECT 1 FROM outcomes WHERE plan_id={mark} AND workspace_id={mark}",(plan_id,workspace)).fetchone():
+            raise HTTPException(409,"Archive this plan to preserve recorded follow-ups.")
         cursor = connection.execute(
             f"DELETE FROM retention_plans WHERE id = {mark} AND workspace_id = {mark}",
             (plan_id, workspace)
         )
 
+        if cursor.rowcount:
+            log(connection,workspace,"Plans","Plan deleted")
         connection.commit()
 
         if cursor.rowcount == 0:

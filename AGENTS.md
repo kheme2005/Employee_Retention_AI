@@ -1,5 +1,11 @@
 # Employee Retention AI · working instructions
 
+## Local v1.1 review · 31 December 2026
+
+On `feature/retainai-v1.1`, read [V1_1_PROGRESS.md](V1_1_PROGRESS.md) before resuming. Use the README review launcher instead of the v1.0 local database commands below. The deployed v1.0 workflow remains separate. Do not publish or migrate hosted data without explicit approval.
+
+The UI now shares the shell in App.jsx, components in Kit.jsx, fields in Fields.jsx and workspace helpers in work.js. Predictions.jsx owns the guided form. The remaining feature pages are loaded by App.jsx. Keep workspace IDs server-derived. The new work routes live in workforce.py and followups.py. The migration in workspace_schema.py runs inside database.migrate. Use one API worker for passkey challenges and progress counters. Login session digests now persist with absolute expiry. Never print browser cookies or tokens.
+
 These instructions apply to the repository root and its descendants. Follow more specific instructions in subdirectories and the user's current request. This is an academic HR decision-support application. Keep the working application intact while completing the requested task.
 
 ## Start every project session here
@@ -68,7 +74,7 @@ Open [local UI](http://localhost:5173) and [local Swagger](http://127.0.0.1:8000
 ## Release safety
 
 - Read [the release checklist](ROADMAP.md#5-protect-data-and-publish-one-coordinated-release) before a release. Verify the actual Git, Vercel, Render and Neon targets and keep read-only inspection separate from approval to publish.
-- The previous backend ignores record ownership. Never give it the upgraded database. Render uses `RETAINAI_DATABASE_URL` for the live `retainai-live-v2` branch. The branch named `production` is the old source. Check branch IDs explicitly before any Neon operation. Use `DATABASE_URL` outside Render only for a verified local or authorized direct migration target. No automatic PostgreSQL migrations or SQLite fallback on Render. Keep the application at one worker while challenges and sessions are held in memory.
+- Render v1.1 requires `RETAINAI_V11_DATABASE_URL` for `retainai-live-v11`. Preserve the v1.0 key `RETAINAI_DATABASE_URL` for `retainai-live-v2`. Never give an older server the upgraded database. The branch named `production` is the old source. Check branch IDs explicitly before any Neon operation. Use `DATABASE_URL` outside Render only for a verified local or authorized direct migration target. No automatic PostgreSQL migrations or SQLite fallback on Render. Keep the application at one worker while challenges and progress are held in memory.
 - Preserve the distinction between demo keys, passkey sessions and read-only legacy recovery. Keep legacy recovery disabled unless explicitly needed. Sign-in never claims older records. Never put a bearer credential in browser build variables, fixtures, URLs, docs or logs.
 - For reproducible checks follow [README.md](README.md). Run the three isolated Python test files, disposable PostgreSQL test, frontend Node tests and the Chrome runner. The browser runner builds on the production bundle and forces loopback requests. Clear a local `VITE_API_URL` override before building.
 

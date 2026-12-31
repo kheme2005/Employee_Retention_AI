@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sqlite3
 
+from backend import workspace_schema
 from backend.plan_schema import upgrade_plans
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -12,11 +13,11 @@ DATABASE_PATH = DATABASE_DIR / "employee_history.db"
 
 # Never hand the unscoped pre-upgrade server a credential for workspace data.
 # Keep the direct migration connection separate from the hosted runtime.
-DB_KEY = "RETAINAI_DATABASE_URL" if os.getenv("RENDER") else "DATABASE_URL"
+DB_KEY = "RETAINAI_V11_DATABASE_URL" if os.getenv("RENDER") else "DATABASE_URL"
 DATABASE_URL = os.getenv(DB_KEY, "").strip()
 USE_POSTGRES = bool(DATABASE_URL)
 if os.getenv("RENDER") and not USE_POSTGRES:
-    raise RuntimeError("Hosted storage requires RETAINAI_DATABASE_URL.")
+    raise RuntimeError("Hosted storage requires RETAINAI_V11_DATABASE_URL.")
 
 
 def get_connection():
@@ -33,6 +34,7 @@ def get_connection():
     DATABASE_DIR.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys=ON")
     return connection
 
 
@@ -77,6 +79,7 @@ def check_schema(db):
         risk_level, attrition_probability, prediction, action_items, created_at, updated_at
         FROM retention_plans WHERE 1=0""")
     db.execute("SELECT credential_id, public_key, sign_count, workspace_id FROM passkeys WHERE 1=0")
+    workspace_schema.verify(db)
     if USE_POSTGRES:
         result = db.execute("""
             SELECT EXISTS(SELECT FROM pg_constraint WHERE conrelid='retention_plans'::regclass
@@ -108,6 +111,7 @@ def migrate():
                 credential_id TEXT PRIMARY KEY, public_key TEXT NOT NULL,
                 sign_count BIGINT NOT NULL, workspace_id TEXT NOT NULL UNIQUE
             )""")
+            workspace_schema.upgrade(db)
             check_schema(db)
             db.commit()
         except Exception:

@@ -1,428 +1,167 @@
+import { useState, useEffect } from 'react'
+import { useWork, pretty, label } from './work'
+import { api } from './api'
 import { useApiRead } from './useApi'
-import ReadError from './ReadError'
-
-import { useState } from 'react'
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Cell,
-  ReferenceLine
-} from 'recharts'
-
-export default function ModelInsightsPage() {
-  const { data: summary, loading, error, retry } = useApiRead('/api/insights/summary')
-  const [employeeNumber, setEmployeeNumber] = useState('')
-  const [submitted, setSubmitted] = useState('')
-  const {
-    data: employee, loading: employeeLoading, error: employeeError, retry: retryEmployee,
-  } = useApiRead(submitted ? `/api/insights/employee/${encodeURIComponent(submitted)}` : null)
-
-  function explainEmployee(event) {
-    event.preventDefault()
-    const number = employeeNumber.trim()
-    if (number === submitted) retryEmployee()
-    else setSubmitted(number)
-  }
-
-  function formatFeature(value) {
-    return value
-      .replaceAll('_', ' ')
-      .replace(/\b\w/g, char => char.toUpperCase())
-  }
-
-  const globalData = summary?.global_importance?.map(item => ({
-    ...item,
-    label: formatFeature(item.feature)
-  })) || []
-
-  const employeeData = employee?.top_contributors?.map(item => ({
-    ...item,
-    label: formatFeature(item.feature)
-  })) || []
-
-  const maxImpact = Math.max(
-    0.01,
-    ...employeeData.map(item => Math.abs(item.contribution))
-  )
-
+import { Bars } from './Charts'
+import { Panel, Badge, PersonSelect, ErrorText, Loading, Table } from './Kit'
+export function Explanation({ person }) {
+  const { go, create } = useWork(),
+    [data, set] = useState(null),
+    [error, fail] = useState(''),
+    [attempt, retry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    api('/api/insights/manual', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ employee_data: person.employee_data }),
+    })
+      .then((d) => {
+        if (!signal.aborted) set(d)
+      })
+      .catch((e) => {
+        if (!signal.aborted) fail(e.message)
+      })
+    return () => controller.abort()
+  }, [person, attempt])
+  if (error)
+    return (
+      <ErrorText
+        error={error}
+        retry={() => {
+          fail('')
+          retry(attempt + 1)
+        }}
+      />
+    )
+  if (!data) return <Loading />
+  const changes = data.waterfall.map((x, i) => ({
+    ...x,
+    end: data.baseline + data.waterfall.slice(0, i + 1).reduce((n, r) => n + r.contribution, 0),
+  }))
+  const values = [data.baseline, ...changes.map((x) => x.end)],
+    min = Math.min(...values),
+    span = Math.max(...values) - min || 1
   return (
-    <div className="model-insights-page">
-
-      {/* PAGE INTRODUCTION */}
-      <section className="analytics-intro">
-        <div>
-          <p className="eyebrow">MODEL EXPLAINABILITY</p>
-          <h2>Understand the AI behind predictions</h2>
-          <p>
-            Explore which employee factors influence the model's
-            attrition predictions using SHAP.
-          </p>
+    <>
+      <Panel title={label(person)} tools={<Badge value={data.risk_level} />}>
+        <h2>
+          {data.attrition_probability}% · {data.prediction}
+        </h2>
+        <p>
+          Positive values push the model toward leaving. Negative values push it toward staying. Log-odds
+          are the scale the model adds these shifts on before converting to probability. A shift of one is
+          not one percentage point.
+        </p>
+        <div className="row">
+          <button onClick={() => go('What-If Simulator', person)}>Open simulator</button>
+          <button className="primary" onClick={() => create(person)}>
+            Create plan
+          </button>
         </div>
-
-        <div className="mi-version">
-          SHAP · Logistic Regression
-        </div>
-      </section>
-
-      {/* LOADING AND ERROR */}
-      {loading && (
-        <div className="mi-panel">
-          Calculating global SHAP insights...
-        </div>
-      )}
-
-      <ReadError title="Unable to load model insights" error={error} retry={retry} />
-
-      {/* GLOBAL INSIGHTS */}
-      {summary && (
+      </Panel>
+      <div className="grid duo">
+        {[1, -1].map((sign) => (
+          <Bars
+            key={sign}
+            title={sign === 1 ? 'Increasing risk' : 'Decreasing risk'}
+            data={changes
+              .filter((x) => x.contribution * sign > 0)
+              .slice(0, 7)
+              .map((x) => [pretty(x.feature), x.contribution, null, sign === 1 ? 'High' : 'Low'])}
+          />
+        ))}
+      </div>
+      <Panel title="Recommended conversations">
+        {data.retention_recommendations.map((r) => (
+          <div className="line" key={r.feature}>
+            <Badge value={r.priority} />
+            <span>{r.recommended_action}</span>
+          </div>
+        ))}
+        {!data.retention_recommendations.length && <p>No rule-based actions suggested for these inputs.</p>}
+      </Panel>
+      <details>
+        <summary>Technical details · SHAP waterfall</summary>
+        <p>
+          Start at {data.baseline.toFixed(4)} log-odds. Each shift adds the grouped feature contribution.
+          Rounding can affect the final sum.
+        </p>
+        <Table
+          size={40}
+          rows={changes}
+          columns={[
+            ['Factor', (r) => pretty(r.feature)],
+            ['Contribution', (r) => r.contribution],
+            [
+              'Cumulative shift',
+              (r) => (
+                <div className="water">
+                  <i
+                    className={r.contribution > 0 ? 'High' : 'Low'}
+                    style={{
+                      marginLeft: (100 * (Math.min(r.end, r.end - r.contribution) - min)) / span + '%',
+                      width: (Math.abs(r.contribution) * 100) / span + '%',
+                    }}
+                  />
+                </div>
+              ),
+            ],
+            ['End', (r) => r.end.toFixed(4)],
+          ]}
+        />
+      </details>
+    </>
+  )
+}
+export default function ModelInsightsPage() {
+  const { target } = useWork(),
+    [person, set] = useState(target),
+    [global, tab] = useState(!target)
+  const result = useApiRead(global ? '/api/insights/summary' : null)
+  return (
+    <>
+      <div className="row">
+        <button aria-pressed={global} onClick={() => tab(true)}>
+          Global insights
+        </button>
+        <button aria-pressed={!global} onClick={() => tab(false)}>
+          Individual insights
+        </button>
+      </div>
+      <p>
+        SHAP breaks a model score into feature contributions relative to a baseline. Global importance
+        averages their size. Individual explanations show direction as well. These associations cannot
+        establish cause.
+      </p>
+      {global ? (
         <>
-          <section className="mi-stats">
-            <div className="mi-panel">
-              <span>Dataset employees</span>
-              <strong>
-                {summary.total_employees.toLocaleString()}
-              </strong>
-            </div>
-
-            <div className="mi-panel">
-              <span>Employees explained</span>
-              <strong>{summary.explained_sample}</strong>
-            </div>
-
-            <div className="mi-panel">
-              <span>Processed features</span>
-              <strong>{summary.processed_features}</strong>
-            </div>
-          </section>
-
-          {/* GLOBAL FEATURE IMPORTANCE CHART */}
-          <section className="mi-panel mi-chart-panel">
-            <div className="mi-heading">
-              <div>
-                <p className="eyebrow">GLOBAL EXPLANATION</p>
-                <h3>Feature Importance Analysis</h3>
-                <p>
-                  Average absolute SHAP contribution across the
-                  explained employee sample.
-                </p>
-              </div>
-            </div>
-
-            <div className="mi-chart">
-              <ResponsiveContainer width="100%" height={430}>
-                <BarChart
-                  data={globalData}
-                  layout="vertical"
-                  margin={{
-                    top: 10,
-                    right: 35,
-                    left: 15,
-                    bottom: 10
-                  }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    horizontal={false}
-                    stroke="#44445a"
-                  />
-
-                  <XAxis
-                    type="number"
-                    stroke="#999"
-                    tick={{ fill: '#999', fontSize: 11 }}
-                  />
-
-                  <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={155}
-                    stroke="#999"
-                    tick={{ fill: '#c9c9d5', fontSize: 11 }}
-                  />
-
-                  <Tooltip
-                    cursor={{ fill: 'rgba(150,150,180,0.08)' }}
-                    formatter={(value) => [
-                      Number(value).toFixed(4),
-                      'Mean |SHAP value|'
-                    ]}
-                  />
-
-                  <Bar
-                    dataKey="importance"
-                    name="Importance"
-                    radius={[0, 5, 5, 0]}
-                  >
-                    {globalData.map(item => (
-                      <Cell
-                        key={item.feature}
-                        fill={
-                          item.average_contribution >= 0
-                            ? '#ef6464'
-                            : '#35bd91'
-                        }
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="mi-legend">
-              <span>
-                <i className="mi-dot mi-red" />
-                Positive average contribution
-              </span>
-              <span>
-                <i className="mi-dot mi-green" />
-                Negative average contribution
-              </span>
-            </div>
-          </section>
+          <ErrorText {...result} />
+          {result.loading && <Loading />}
+          {result.data && (
+            <>
+              <p>
+                Benchmark model · Mean absolute SHAP on {result.data.explained_sample} benchmark
+                observations. Importance measures contribution magnitude in log-odds.
+              </p>
+              <Bars
+                title="Feature importance"
+                data={result.data.global_importance.map((x) => [pretty(x.feature), x.importance])}
+              />
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <PersonSelect value={person} set={set} />
+          {person ? (
+            <Explanation key={person.id || 'manual'} person={person} />
+          ) : (
+            <p>Select an employee or open an explanation from Predictions.</p>
+          )}
         </>
       )}
-
-      {/* INDIVIDUAL EMPLOYEE SEARCH */}
-      <section className="mi-panel mi-individual">
-        <p className="eyebrow">INDIVIDUAL EXPLANATION</p>
-
-        <h3>Why did the model make this prediction?</h3>
-
-        <p>
-          Enter an Employee Number from the original employee dataset.
-        </p>
-
-        <form className="mi-search" onSubmit={explainEmployee}>
-          <input
-            type="number"
-            min="1"
-            placeholder="Enter Employee Number"
-            value={employeeNumber}
-            onChange={event => { setEmployeeNumber(event.target.value); setSubmitted('') }}
-          />
-
-          <button
-            type="submit"
-            disabled={employeeLoading || !employeeNumber.trim()}
-          >
-            {employeeLoading ? 'Analysing...' : 'Explain prediction'}
-          </button>
-        </form>
-
-        {employeeError && (
-          <div className="mi-error">{employeeError}</div>
-        )}
-
-        {/* INDIVIDUAL SHAP RESULTS */}
-        {employee && (
-          <div className="mi-result">
-
-            <div className="mi-result-header">
-              <div>
-                <span>Employee #{employee.employee_number}</span>
-                <h3>{employee.prediction}</h3>
-                <span className={`mi-risk-badge ${employee.risk_level?.toLowerCase()}`}>
-                  {employee.risk_level} Risk
-                </span>
-              </div>
-
-              <strong>{employee.attrition_probability}%</strong>
-            </div>
-
-            <p>
-              Actual dataset outcome:{' '}
-              <b>{employee.actual_attrition}</b>
-            </p>
-
-            <h4>Individual SHAP Contribution Analysis</h4>
-
-            <p className="mi-chart-description">
-              Factors on the right increase the model's attrition
-              output. Factors on the left decrease it.
-            </p>
-
-            <div className="mi-chart">
-              <ResponsiveContainer
-                width="100%"
-                height={Math.max(300, employeeData.length * 55)}
-              >
-                <BarChart
-                  data={employeeData}
-                  layout="vertical"
-                  margin={{
-                    top: 10,
-                    right: 25,
-                    left: 15,
-                    bottom: 10
-                  }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    horizontal={false}
-                    stroke="#44445a"
-                  />
-
-                  <XAxis
-                    type="number"
-                    domain={[-maxImpact * 1.2, maxImpact * 1.2]}
-                    stroke="#999"
-                    tick={{ fill: '#999', fontSize: 11 }}
-                  />
-
-                  <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={155}
-                    stroke="#999"
-                    tick={{ fill: '#c9c9d5', fontSize: 11 }}
-                  />
-
-                  <ReferenceLine
-                    x={0}
-                    stroke="#aaa"
-                    strokeWidth={1.5}
-                  />
-
-                  <Tooltip
-                    cursor={{ fill: 'rgba(150,150,180,0.08)' }}
-                    formatter={(value) => [
-                      Number(value).toFixed(4),
-                      'SHAP contribution'
-                    ]}
-                  />
-
-                  <Bar
-                    dataKey="contribution"
-                    name="SHAP contribution"
-                    radius={[4, 4, 4, 4]}
-                  >
-                    {employeeData.map(item => (
-                      <Cell
-                        key={item.feature}
-                        fill={
-                          item.contribution > 0
-                            ? '#ef6464'
-                            : '#35bd91'
-                        }
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="mi-legend">
-              <span>
-                <i className="mi-dot mi-red" />
-                Increases attrition output
-              </span>
-
-              <span>
-                <i className="mi-dot mi-green" />
-                Decreases attrition output
-              </span>
-            </div>
-
-            <h4>Contribution Details</h4>
-
-            {employee.top_contributors.map(item => (
-              <div className="mi-factor" key={item.feature}>
-                <div className="mi-factor-label">
-                  <span>{formatFeature(item.feature)}</span>
-
-                  <strong>
-                    {item.contribution > 0 ? '+' : ''}
-                    {item.contribution.toFixed(3)}
-                  </strong>
-                </div>
-
-                <small
-                  className={
-                    item.contribution > 0 ? 'mi-risk' : 'mi-safe'
-                  }
-                >
-                  {item.direction}
-                </small>
-              </div>
-            ))}
-            {/* PERSONALIZED RETENTION RECOMMENDATIONS */}
-<section className="mi-recommendations">
-  <div className="mi-recommendation-heading">
-    <div>
-      <p className="eyebrow">AI-POWERED HR GUIDANCE</p>
-      <h4>Personalized Retention Recommendations</h4>
-      <p>
-        Suggested actions based on this employee's data
-        and SHAP explanation.
-      </p>
-    </div>
-
-    <span className="mi-recommendation-count">
-      {employee.recommendation_count} Actions
-    </span>
-  </div>
-
-  {employee.retention_recommendations?.length > 0 ? (
-    <div className="mi-recommendation-list">
-      {employee.retention_recommendations.map((item, index) => (
-        <article
-          className="mi-recommendation-card"
-          key={`${item.feature}-${index}`}
-        >
-          <div className="mi-recommendation-top">
-            <span className="mi-recommendation-number">
-              {String(index + 1).padStart(2, '0')}
-            </span>
-
-            <span className={`mi-priority ${item.priority.toLowerCase()}`}>
-              {item.priority} Priority
-            </span>
-          </div>
-
-          <h5>{formatFeature(item.feature)}</h5>
-
-          <p className="mi-concern">
-            {item.concern}
-          </p>
-
-          <div className="mi-action">
-            <strong>Recommended HR Action</strong>
-            <p>{item.recommended_action}</p>
-          </div>
-
-          <small>
-            SHAP contribution: +{item.shap_contribution.toFixed(3)}
-          </small>
-        </article>
-      ))}
-    </div>
-  ) : (
-    <div className="mi-no-recommendations">
-      No specific recommendations were triggered by the current
-      recommendation rules. Continue regular employee engagement.
-    </div>
-  )}
-</section>
-
-            <p className="mi-note">
-              {employee.explanation_scale} These contributions explain
-              the model's output; they do not prove cause and effect.
-            </p>
-          </div>
-        )}
-      </section>
-
-      <p className="mi-disclaimer">
-        SHAP explanations describe how the trained model uses available
-        features. They do not establish causation or replace human
-        HR judgement.
-      </p>
-
-    </div>
+    </>
   )
 }

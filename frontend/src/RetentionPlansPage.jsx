@@ -1,272 +1,236 @@
-import { api } from './api'
-import { useApiRead } from './useApi'
-import ReadError from './ReadError'
-import { usePlanRequest } from './usePlanRequest'
-import { useMemo, useState } from 'react'
-import './RetentionPlansPage.css'
-
-const STATUS_OPTIONS = ['Pending', 'In Progress', 'Completed']
-
-function formatDate(value) {
-  if (!value) return 'No target date'
-  const parsed = new Date(`${value}T00:00:00`)
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-function RetentionPlansPage() {
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('All')
-  const [selectedEmployee, setSelectedEmployee] = useState('')
-  const planRequest = usePlanRequest()
-  const [actionSelection, setActionSelection] = useState(null)
-  const [targetDate, setTargetDate] = useState('')
-  const [notes, setNotes] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [editing, setEditing] = useState(null)
-
-  const params = new URLSearchParams({ search, status: statusFilter })
-  const list = useApiRead(`/api/retention-plans?${params}`, 150)
-  const plans = list.data?.plans || []
-  const summary = list.data?.summary
-  const roster = useApiRead('/api/risk-analytics')
-  const employees = roster.data?.employees
-  const profile = useApiRead(selectedEmployee ? `/api/insights/employee/${selectedEmployee}` : null)
-  const insight = profile.data
-  const selectedActions = actionSelection ?? (insight?.retention_recommendations || []).map(item => item.recommended_action)
-
-  function loadEmployeeInsight(employeeNumber) {
-    setSelectedEmployee(employeeNumber)
-    setActionSelection(null)
-    setError('')
+import { reviews, reviewState, displayDate, dayKey, zone } from './presentation'
+import { useState } from 'react'
+import { Columns3, List, Plus } from 'lucide-react'
+import { useWork, useTask, label, roles, post, planRows } from './work'
+import { Panel, Stats, ReviewBadge, Badge, Pick, Confirm, Empty, Exports, ErrorText } from './Kit'
+const states = ['Pending', 'In Progress', 'Completed']
+export default function RetentionPlansPage() {
+  const { plans, all, create, target, refresh, go, signed, day } = useWork()
+  const [board, mode] = useState(false),
+    [status, set] = useState(target?.status || ''),
+    [review, chooseReview] = useState(target?.review || ''),
+    [planId, focusPlan] = useState(target?.plan),
+    [priority, filter] = useState(''),
+    [source, origin] = useState(''),
+    [by, date] = useState(''),
+    [archived, archive] = useState(false),
+    [q, search] = useState(''),
+    [linked, link] = useState(target?.employee_data ? target : null),
+    t = useTask()
+  const byId = new Map(all.map((x) => [x.id, x]))
+  function who(p) {
+    if (p.person_id) return byId.get(p.person_id)
+    if (!signed && p.employee_number) return byId.get('demo-' + p.employee_number)
   }
-
-  async function createPlan(event) {
-    event.preventDefault()
-    if (saving || !insight) return
-    if (!selectedEmployee) {
-      setError('Please select an employee.')
-      return
-    }
-    setSaving(true)
-    setError('')
-    setMessage('')
-    try {
-      const data = await api('/api/retention-plans', {
-        method: 'POST',
-        body: planRequest.bodyFor({
-          employee_number: Number(selectedEmployee),
-          action_items: selectedActions,
-          target_date: targetDate || null,
-          notes
-        })
-      })
-      planRequest.reset()
-      setMessage(`Retention plan #${data.id} created successfully.`)
-      setSelectedEmployee('')
-      setTargetDate('')
-      setNotes('')
-      list.retry()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+  function type(p) {
+    return p.person_id ? 'Private' : p.source_type
   }
-
-  async function updatePlan(planId, changes) {
-    setError('')
-    setMessage('')
-    try {
-      await api(`/api/retention-plans/${planId}`, {
-        method: 'PATCH',
-        body: JSON.stringify(changes)
-      })
-      setMessage('Plan updated successfully.')
-      setEditing(null)
-      list.retry()
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  async function deletePlan(planId) {
-    if (!window.confirm('Delete this retention plan? This cannot be undone.')) return
-    setError('')
-    setMessage('')
-    try {
-      await api(`/api/retention-plans/${planId}`, { method: 'DELETE' })
-      setMessage('Plan deleted.')
-      list.retry()
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  const employeeLabel = employee => {
-    const id = employee.employee_number ?? employee.EmployeeNumber
-    return `#${id} · ${employee.department || employee.Department || 'Department unavailable'} · ${employee.job_role || employee.JobRole || 'Role unavailable'}`
-  }
-
-  const selectedEmployeeRow = useMemo(
-    () => employees?.find(item => String(item.employee_number ?? item.EmployeeNumber) === String(selectedEmployee)),
-    [employees, selectedEmployee]
+  const list = plans.filter(
+    (p) =>
+      !!p.archived === archived &&
+      (!planId || p.id === planId) &&
+      (!review || reviewState(p, day) === review) &&
+      (!source || source === type(p)) &&
+      (!status || p.status === status) &&
+      (!priority || p.priority === priority) &&
+      (!by || (p.target_date && p.target_date <= by)) &&
+      (!linked || who(p)?.id === linked.id) &&
+      [p.id, label(who(p)), p.employee_number, p.notes, p.department, p.job_role, p.assignee]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.toLowerCase()),
   )
-
-  return (
-    <section className="retention-page">
-      <div className="retention-heading">
-        <div>
-          <p className="retention-eyebrow">EMPLOYEE EXPERIENCE · ACTION TRACKING</p>
-          <h1>Retention Plans</h1>
-          <p className="retention-subtitle">Turn AI-generated insights into practical, trackable employee support plans.</p>
+  if (review) list.sort((a, b) => dayKey(a.follow_up).localeCompare(dayKey(b.follow_up)))
+  const patch = (p, changes) =>
+    t.run(async () => {
+      await post('/api/retention-plans/' + p.id, changes, 'PATCH')
+      await refresh('Plan updated')
+    })
+  function card(p) {
+    const employee = who(p)
+    const items = p.action_items,
+      checked = p.checked || []
+    const overdue = p.status !== 'Completed' && dayKey(p.target_date) && dayKey(p.target_date) < day
+    return (
+      <article
+        key={p.id}
+        className="plan stack"
+        draggable={!t.busy}
+        onDragStart={(e) => e.dataTransfer.setData('text/plan', String(p.id))}
+      >
+        <header>
+          <b>Plan #{p.id}</b>
+          <Badge value={p.priority + ' priority'} />
+        </header>
+        <div className="plan-person">
+          {employee?.name && <strong>{employee.name}</strong>}
+          <small>
+            {employee
+              ? 'Employee #' + employee.number
+              : p.employee_number
+                ? 'Dataset #' + p.employee_number
+                : 'Manual input'}
+          </small>
         </div>
-        <div className="retention-heading-mark">✧</div>
-      </div>
-
-      {error && <div className="retention-alert error">{error}</div>}
-      {message && <div className="retention-alert success">{message}</div>}
-
-      <div className="retention-stat-grid">
-        <article className="retention-stat"><span>Total Plans</span><strong>{summary?.total ?? '--'}</strong><small>Saved plans</small></article>
-        <article className="retention-stat"><span>Pending</span><strong>{summary?.pending ?? '--'}</strong><small>Awaiting action</small></article>
-        <article className="retention-stat"><span>In Progress</span><strong>{summary?.in_progress ?? '--'}</strong><small>Currently active</small></article>
-        <article className="retention-stat"><span>Completed</span><strong>{summary?.completed ?? '--'}</strong><small>Actions completed</small></article>
-      </div>
-
-      <div className="retention-layout">
-        <section className="retention-panel retention-create">
-          <div className="retention-panel-heading">
-            <div><p className="retention-eyebrow">NEW ACTION PLAN</p><h2>Create a plan</h2></div>
-            <span className="retention-step">01</span>
+        <small>
+          {p.department} · {p.job_role}
+        </small>
+        <small>
+          Prediction · {p.attrition_probability}% · {p.risk_level} risk
+        </small>
+        <div className="row">
+          <Pick
+            title={'Status for plan ' + p.id}
+            items={states}
+            all={false}
+            value={p.status}
+            set={(status) => patch(p, { status })}
+          />
+          {overdue && <span className="review-badge late">Target overdue</span>}
+        </div>
+        <span>
+          {p.assignee || 'Unassigned'} · Target {displayDate(p.target_date)}
+        </span>
+        {p.follow_up && (
+          <div className="row">
+            Review {displayDate(p.follow_up)} <ReviewBadge state={reviewState(p, day)} />
           </div>
-          <form onSubmit={createPlan}>
-            <label htmlFor="retention-employee">Select employee</label>
-            <select id="retention-employee" disabled={saving || !employees} value={selectedEmployee} onChange={event => loadEmployeeInsight(event.target.value)}>
-              <option value="">Choose Employee Number</option>
-              {employees?.map((employee, index) => {
-                const id = employee.employee_number ?? employee.EmployeeNumber
-                return <option key={id ?? index} value={id}>{employeeLabel(employee)}</option>
-              })}
-            </select>
-            <ReadError title="Unable to load employees" error={roster.error} retry={roster.retry} />
-            <ReadError title="Unable to load employee insights" error={profile.error} retry={profile.retry} />
-            {roster.loading && <p className="retention-muted">Loading employees...</p>}
-            {profile.loading && <p className="retention-muted">Loading employee insights…</p>}
-            {selectedEmployeeRow && (
-              <div className="retention-employee-chip">
-                <strong>Employee #{selectedEmployee}</strong>
-                <span>{selectedEmployeeRow.department || selectedEmployeeRow.Department || 'Department'} · {selectedEmployeeRow.job_role || selectedEmployeeRow.JobRole || 'Role'}</span>
-              </div>
-            )}
-            {insight && (
-              <div className="retention-ai-box">
-                <div className="retention-ai-heading"><span>AI RISK ASSESSMENT</span><strong>{insight.risk_level || '—'} Risk</strong></div>
-                <div className="retention-risk-track"><span style={{ width: `${Math.max(0, Math.min(100, Number(insight.attrition_probability || 0)))}%` }} /></div>
-                <p>{(Number(insight.attrition_probability || 0)).toFixed(1)}% estimated attrition probability</p>
-                <div className="retention-recommendations">
-                  <strong>Recommended actions</strong>
-                  {(insight.retention_recommendations || []).length === 0
-                    ? <p className="retention-muted">No rule-based recommendations were generated for this employee.</p>
-                    : insight.retention_recommendations.map((item, index) => (
-                      <label className="retention-action" key={`${item.feature}-${index}`}>
-                        <input
-                          type="checkbox"
-                          checked={selectedActions.includes(item.recommended_action)}
-                          onChange={event => setActionSelection(
-                            event.target.checked
-                              ? [...selectedActions, item.recommended_action]
-                              : selectedActions.filter(action => action !== item.recommended_action)
-                          )}
-                        />
-                        <span><b>{item.priority} priority · {item.feature}</b><small>{item.recommended_action}</small></span>
-                      </label>
-                    ))}
-                </div>
-                <p className="retention-disclaimer">AI suggestions are advisory, explain model behaviour rather than causation, and should be reviewed by HR.</p>
-              </div>
-            )}
-            <label htmlFor="retention-date">Target review date</label>
-            <input id="retention-date" type="date" value={targetDate} onChange={event => setTargetDate(event.target.value)} />
-            <label htmlFor="retention-notes">HR notes</label>
-            <textarea id="retention-notes" maxLength={4000} rows="3" value={notes} onChange={event => setNotes(event.target.value)} placeholder="Add context, agreed support or follow-up details…" />
-            <button className="retention-primary" type="submit" disabled={saving || !insight}>
-              {saving ? 'Saving plan…' : 'Create Retention Plan'}
+        )}
+        {items.length > 0 && (
+          <>
+            <progress value={checked.length} max={items.length} />
+            <small>
+              {checked.length} of {items.length} actions
+            </small>
+            {items.map((a, i) => (
+              <label key={i} className="inline">
+                <input
+                  type="checkbox"
+                  disabled={t.busy}
+                  checked={checked.includes(i)}
+                  onChange={(e) =>
+                    patch(p, {
+                      checked: e.target.checked ? [...checked, i] : checked.filter((x) => x !== i),
+                    })
+                  }
+                />
+                {a.recommended_action || String(a)}
+              </label>
+            ))}
+          </>
+        )}
+        {p.notes && <p className="notes">{p.notes}</p>}
+        <div className="row plan-actions">
+          <button onClick={() => create({ edit: p })}>Edit</button>
+          <button onClick={() => go('Retention Outcomes', p)}>Follow up</button>
+          <button onClick={() => patch(p, { archived: !archived })}>
+            {archived ? 'Restore' : 'Archive'}
+          </button>
+          <Confirm
+            title={'Delete plan #' + p.id + '?'}
+            action={async () => {
+              await post('/api/retention-plans/' + p.id, null, 'DELETE')
+              refresh('Plan deleted')
+            }}
+          >
+            Delete
+          </Confirm>
+        </div>
+      </article>
+    )
+  }
+  return (
+    <>
+      <Stats
+        items={states.map((s) => [
+          s,
+          plans.filter((p) => !p.archived && p.status === s).length,
+          ['Awaiting action', 'Currently in progress', 'Completed plans'][states.indexOf(s)],
+          () => {
+            archive(false)
+            set(s)
+          },
+        ])}
+      />
+      <Panel
+        title={archived ? 'Archived plans' : 'Action tracker'}
+        tools={
+          <div className="row">
+            <button aria-pressed={!board} onClick={() => mode(false)}>
+              <List />
+              List
             </button>
-          </form>
-        </section>
-
-        <section className="retention-panel retention-list-panel">
-          <div className="retention-panel-heading">
-            <div><p className="retention-eyebrow">HR WORKSPACE</p><h2>Saved plans</h2></div>
-            <span className="retention-step">02</span>
+            <button
+              aria-pressed={board}
+              onClick={() => {
+                mode(true)
+              }}
+            >
+              <Columns3 />
+              Board
+            </button>
+            <button className="primary" onClick={() => create(linked && !linked.archived ? linked : {})}>
+              <Plus />
+              New plan
+            </button>
           </div>
-          <div className="retention-filters">
-            <input value={search} onChange={event => setSearch(event.target.value)} aria-label="Search employee, source, department or role" placeholder="Search saved plans…" />
-            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-              <option>All</option>
-              {STATUS_OPTIONS.map(status => <option key={status}>{status}</option>)}
-            </select>
-          </div>
-          <ReadError title="Unable to load plans" error={list.error} retry={list.retry} />
-          {list.error ? null : list.loading ? <p className="retention-empty">Loading plans…</p> : plans.length === 0 ? (
-            <div className="retention-empty"><span>✧</span><strong>No retention plans yet</strong><p>Create a plan using an employee's AI recommendations. Saved plans will appear here.</p></div>
-          ) : (
-            <div className="retention-plan-list">
-              {plans.map(plan => (
-                <article className="retention-plan-card" key={plan.id}>
-                  <div className="retention-plan-top">
-                    <div>
-                      <strong>
-                        {plan.source_type === 'Manual'
-                          ? `Manual Employee · Plan #${plan.id}`
-                          : `Employee #${plan.employee_number}`}
-                      </strong>
-                      <span>{plan.department} · {plan.job_role}</span>
-                   </div>
-                    <span className={`retention-status ${plan.status.toLowerCase().replace(' ', '-')}`}>{plan.status}</span>
-                  </div>
-                  <div className="retention-plan-meta">
-                    <span>{plan.risk_level || 'Unknown'} risk</span>
-                    <span>{Number(plan.attrition_probability || 0).toFixed(1)}% probability</span>
-                    <span>Due: {formatDate(plan.target_date)}</span>
-                  </div>
-                  <div className="retention-plan-actions">
-                    <span>{(plan.action_items || []).length} action(s)</span>
-                    <button type="button" onClick={() => setEditing(editing === plan.id ? null : plan.id)}>{editing === plan.id ? 'Close' : 'Manage'}</button>
-                    <button type="button" className="retention-delete" onClick={() => deletePlan(plan.id)}>Delete</button>
-                  </div>
-                  {editing === plan.id && (
-                    <div className="retention-edit">
-                      <label>Status</label>
-                      <select value={plan.status} onChange={event => updatePlan(plan.id, { status: event.target.value })}>
-                        {STATUS_OPTIONS.map(status => <option key={status}>{status}</option>)}
-                      </select>
-                      <label>Target date</label>
-                      <input type="date" value={plan.target_date || ''} onChange={event => updatePlan(plan.id, { target_date: event.target.value || null })} />
-                      <label>HR notes</label>
-                      <textarea rows="3" maxLength={4000} defaultValue={plan.notes || ''} onBlur={event => {
-                        if (event.target.value !== (plan.notes || '')) updatePlan(plan.id, { notes: event.target.value })
-                      }} />
-                      <div className="retention-saved-actions">
-                        {(plan.action_items || []).map((action, index) => (
-                          <div key={index}><b>{action.priority} · {action.feature}</b><p>{action.recommended_action}</p></div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
+        }
+      >
+        <div className="row filters">
+          <input
+            aria-label="Search plans"
+            placeholder="Search plans"
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+          <Pick title="All statuses" items={states} value={status} set={set} />
+          <Pick title="All reviews" items={reviews} value={review} set={chooseReview} />
+          <Pick title="All priorities" items={roles} value={priority} set={filter} />
+          <Pick title="All sources" items={['Manual', 'Dataset', 'Private']} value={source} set={origin} />
+          <label>
+            Target by
+            <input type="date" value={by} onChange={(e) => date(e.target.value)} />
+          </label>
+          <button onClick={() => archive(!archived)}>{archived ? 'Active' : 'Archived'}</button>
+          {planId && <button onClick={() => focusPlan(null)}>Clear plan #{planId}</button>}
+          {linked && <button onClick={() => link(null)}>Clear {label(linked)}</button>}
+        </div>
+        <small>Targets track completion. Follow-up reviews use your calendar day ({zone()}).</small>
+        <Exports
+          title="Retention plans"
+          rows={planRows(list)}
+          filters={[q, status, review, planId, priority, source, by, archived ? 'Archived' : 'Active'].join(
+            ' ',
           )}
-        </section>
-      </div>
-      <p className="retention-footer-note">Plans belong to the current workspace. Use fictional details only. Review every AI suggestion with a human before taking action.</p>
-    </section>
+        />
+        <ErrorText error={t.error} />
+        {board ? (
+          <div className={'grid board' + (status ? ' filtered' : '')}>
+            {states
+              .filter((s) => !status || status === s)
+              .map((s) => (
+                <section
+                  className="stack lane"
+                  key={s}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const p = list.find((x) => String(x.id) === e.dataTransfer.getData('text/plan'))
+                    if (p) patch(p, { status: s })
+                  }}
+                >
+                  <h3>{s}</h3>
+                  {!list.some((p) => p.status === s) && <Empty>No matching plans</Empty>}
+                  {list.filter((p) => p.status === s).map(card)}
+                </section>
+              ))}
+          </div>
+        ) : list.length ? (
+          <div className="grid duo">{list.map(card)}</div>
+        ) : (
+          <Empty>No matching plans. Create a plan or adjust filters.</Empty>
+        )}
+      </Panel>
+    </>
   )
 }
-
-export default RetentionPlansPage

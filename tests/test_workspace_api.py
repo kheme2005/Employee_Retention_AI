@@ -87,9 +87,10 @@ assert ALLOWED_ORIGINS == ['https://example.invalid']
 assert DATABASE_URL == 'new-target'
 """
         env = dict(os.environ, RENDER="true", FRONTEND_URL="https://example.invalid",
-                   DATABASE_URL="old-target", RETAINAI_DATABASE_URL="new-target")
+                   DATABASE_URL="old-target", RETAINAI_DATABASE_URL="v1-only",
+                   RETAINAI_V11_DATABASE_URL="new-target")
         root = Path(__file__).resolve().parents[1]
-        for change, expected in [({}, True), ({"RETAINAI_DATABASE_URL": ""}, False),
+        for change, expected in [({}, True), ({"RETAINAI_V11_DATABASE_URL": ""}, False),
                                  ({"FRONTEND_URL": "*"}, False), ({"FRONTEND_URL": ""}, False)]:
             result = subprocess.run([sys.executable, "-B", "-c", script], cwd=root, env=env | change,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)

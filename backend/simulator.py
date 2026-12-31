@@ -1,4 +1,5 @@
 
+from backend.policy import Policy,DEFAULT
 from functools import lru_cache
 from typing import Any
 
@@ -63,8 +64,8 @@ def get_original_employee_data(row):
 
 
 @router.get("/employees")
-@lru_cache(maxsize=1)
-def get_simulator_employees():
+@lru_cache(maxsize=4)
+def get_simulator_employees(limits:Policy=DEFAULT):
     scores = probabilities(df)
     employees = []
 
@@ -77,7 +78,7 @@ def get_simulator_employees():
             "department": str(row["Department"]),
             "job_role": str(row["JobRole"]),
             "attrition_probability": percentage(probability),
-            "risk_level": classify_risk(probability),
+            "risk_level": classify_risk(probability,limits),
         })
 
     return {
@@ -87,7 +88,7 @@ def get_simulator_employees():
 
 
 @router.get("/employee/{employee_number}")
-def get_simulator_employee(employee_number: int):
+def get_simulator_employee(employee_number: int,limits:Policy=DEFAULT):
     row = get_employee_row(employee_number)
 
     original_data = get_original_employee_data(row)
@@ -108,13 +109,13 @@ def get_simulator_employee(employee_number: int):
         "age": int(row["Age"]),
         "employee_data": original_data,
         "original_probability": percentage(probability),
-        "original_prediction": prediction(probability),
-        "original_risk_level": classify_risk(probability),
+        "original_prediction": prediction(probability,limits),
+        "original_risk_level": classify_risk(probability,limits),
     }
 
 
 @router.post("/run")
-def run_what_if_simulation(request: WhatIfRequest):
+def run_what_if_simulation(request: WhatIfRequest,limits:Policy=DEFAULT):
     row = get_employee_row(request.employee_number)
 
     invalid_fields = [
@@ -165,10 +166,10 @@ def run_what_if_simulation(request: WhatIfRequest):
         "original_probability": percentage(original_probability),
         "simulated_probability": percentage(simulated_probability),
         "probability_change": percentage(simulated_probability - original_probability),
-        "original_prediction": prediction(original_probability),
-        "simulated_prediction": prediction(simulated_probability),
-        "original_risk_level": classify_risk(original_probability),
-        "simulated_risk_level": classify_risk(simulated_probability),
+        "original_prediction": prediction(original_probability,limits),
+        "simulated_prediction": prediction(simulated_probability,limits),
+        "original_risk_level": classify_risk(original_probability,limits),
+        "simulated_risk_level": classify_risk(simulated_probability,limits),
         "changed_fields": changed_fields,
         "message": (
             "This is a hypothetical model scenario, not a guarantee "

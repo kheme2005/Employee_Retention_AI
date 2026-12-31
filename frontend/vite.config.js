@@ -9,6 +9,8 @@ export default defineConfig(({ command, mode }) => {
     throw new Error('Check VITE_API_URL. Production builds require the RetainAI HTTPS API.')
   }
   return {
+    // Concurrent local reviews must not share the older server's dependency cache or lock.
+    cacheDir: command === 'serve' && api === 'http://localhost:8001' ? 'node_modules/.vite-review' : undefined,
     plugins: [react(), {
       name: 'production-content-policy',
       apply: 'build',
@@ -20,9 +22,9 @@ export default defineConfig(({ command, mode }) => {
             'http-equiv': 'Content-Security-Policy',
             content: [
               "default-src 'self'", "base-uri 'none'", "object-src 'none'",
-              "form-action 'none'", "script-src 'self'", "img-src 'self' data:",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com", "connect-src 'self' " + api,
+              "form-action 'none'", "script-src 'self' https://accounts.google.com/gsi/client","frame-src https://accounts.google.com/gsi/", "img-src 'self' data:",
+              "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+              "font-src 'self' https://fonts.gstatic.com", "connect-src 'self' https://accounts.google.com/gsi/ " + api,
             ].join('; '),
           },
         }]

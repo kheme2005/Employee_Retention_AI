@@ -239,3 +239,28 @@ Work remains local on main at `124a877`. GitHub main, the Render live deploy and
 - Isolated Chrome sessions used the public domains with local app servers stopped. Verified eight pages at four widths in both themes, refreshes, connection status, failed-read retry and offline recovery. Tested visitor separation and verified passkeys using a virtual authenticator. Confirmed private history after signing back in and removed only the fictional test rows and test credential. No test history, plans or credentials remained.
 - Kept passkey sessions in memory. Refresh or an API restart requires sign-in again. Avoid storing a reusable account token in browser storage. Use only fictional data in this public demo.
 - Render logs confirmed shutdown at 17:13:20 UTC and application startup completion at 17:15:31 UTC. A fresh Chrome visit at 17:14:54 UTC recovered automatically after two timed-out attempts. Health and analytics returned 200. The online dashboard showed 1,470 employees in 42.9 seconds and a warm refresh took 1.6 seconds. One natural cycle passed. No forced restart or keepalive was used.
+
+## 31 December 2026 · RetainAI v1.1 local review
+
+Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matched. Created local feature/retainai-v1.1. The released v1.0 targets above were left untouched. No commit, push, deployment, cloud configuration or production record change.
+
+- Extended the existing FastAPI, React and storage paths for a private workforce, import and batch scoring, guided individual prediction, SHAP, saved scenarios, plan actions and observed follow-ups. Added three export formats, account session restoration and a 15-page dashboard in both themes. See [the file and test checkpoint](V1_1_PROGRESS.md).
+- Reproduced the frozen model’s stratified 294-row test partition with 214 true negatives, 33 false positives, 23 false negatives and 24 true positives. Verified no employee ID overlap or ID/target features and checked training scaler means. These checks cannot rule out every source of bias. The 1,470-row comparisons test consistency only. Training, data, saved artifacts and Streamlit remain unchanged.
+- Chrome tested 15 pages at eight widths in both themes, plus a virtual passkey, bulk import, linked plans, outcomes and recovery. All three isolated backend runners, temporary PostgreSQL migration/rollback/restore, extended workforce checks, Node, ESLint, build and dependency checks passed. No real employee information used.
+- Preview uses a dedicated ignored SQLite file and loopback addresses. See README and ROADMAP for launch and future cutover. Hosted cookies and physical authenticators remain unverified. Stop at local owner review.
+
+### 31 December 2026 · Enhanced v1.1 local review
+
+- Added a public landing page with benchmark previews, account and recovery flows, onboarding, workspace activity and historical analytics, configurable thresholds and a checks-only CI workflow. Migration 002 keeps existing passkey ownership. Default risk boundaries and model artifacts remain unchanged.
+- The local regression passed on SQLite and temporary PostgreSQL, including migrations, rollback, restore, 1,470 bulk comparisons per database and 1,470 unchanged simulations. Chrome covered the new pages in both themes, temporary mailbox recovery, virtual passkeys and existing workflows. Google tests used simulated identities.
+- Left the earlier local servers running and verified [the second review](http://localhost:5174/) against a fresh local API on port 8001. Real provider credentials, hosted checks and release approval are pending. No production changes.
+
+### 31 December 2026 · Local authentication integration
+
+- Added private local settings, a single approved test recipient, Brevo HTTPS, optional SMTP, recovery notifications, resend controls and Google client validation. Seven targeted tests, simulated Google and mailbox Chrome flows, lint and build passed. Real Google account selection and inbox delivery still need owner verification. Only the enhanced preview was started. Production remains unchanged.
+
+### 31 December 2026 · Final local polish
+
+- The owner subsequently confirmed real Google sign-in and Brevo delivery. The temporary external review ended and the tunnel was stopped.
+- Updated navigation, onboarding, review dates, prediction labels, plan layouts and reports. Simulator results now ignore late responses and show consistent percentage-point changes across exports.
+- Focused tests, Chrome checks, lint and build passed. Both local services returned HTTP 200. SQLite integrity passed and the checked records matched the backup. Production remained unchanged.

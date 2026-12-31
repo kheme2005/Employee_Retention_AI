@@ -1,5 +1,29 @@
 # Employee Retention AI · release roadmap
 
+## Local v1.1 review
+
+31 December 2026 · The v1.0 release record follows this section. [Review progress](V1_1_PROGRESS.md) tracks checks and current limitations.
+
+- [x] Extend the existing React and FastAPI dashboard on the local feature branch, preserving both model artifacts and the Streamlit application.
+- [x] Exercise SQLite and a disposable PostgreSQL cluster, including repeat upgrades, rollback, restore, isolation, imports, bulk predictions and retention outcomes.
+- [x] Inspect the 15 routes in Chrome across both themes and the eight requested viewport widths. Verify a private workflow with a virtual authenticator.
+- [x] Start and check the isolated v1.1 localhost preview.
+- [x] Add landing and account pages, onboarding, activity, historical analytics, workspace thresholds and a checks-only workflow. Verify the 36 new layouts, virtual passkey linking, temporary mailbox recovery, simulated Google identity and disposable migration 002.
+- [x] Verify signed Google test tokens, local Brevo delivery controls and isolated recovery with synthetic messages.
+- [x] Verify real Google sign-in and Brevo registration, resend and password recovery locally.
+- [x] Complete dashboard polish and targeted Chrome checks in both themes at 360 and 1440 pixels.
+- [ ] Verify physical passkeys and check hosted CI after publication is authorized.
+- [x] Owner authorized the coordinated release. Restored and verified the fresh backup and migrated only the isolated v1.1 target.
+- [ ] Rehearse hosted backup, migration, restore, CORS, passkeys and cross-site cookie behavior with explicit authorization.
+
+### Future release and rollback
+
+1. Check Git revisions, host targets, Neon project and exact active branch ID again. Treat `retainai-live-v2` as the last recorded active branch and `production` as the old source. Confirm the accepted change set includes untracked modules, lockfile and requirements. Keep automatic release triggers in mind.
+2. After approval, plan a write freeze, capture pre-cutover counts, IDs, ownership and schema, back up the active database and verify a restore on an isolated candidate. Avoid losing writes during cutover. Keep the old serving target and revision pair available for rollback.
+3. Only on the explicitly verified candidate, use a direct nonpooled PostgreSQL connection in DATABASE_URL outside Render and run `python -m backend.database --apply`. This transaction upgrades history and plans and adds people, imports, batches, scenarios, outcomes, preferences and login_sessions. Migration 002 preserves passkey workspace IDs when introducing account identities and adds verification challenges, activity, thresholds and the saved medium boundary. Check constraints, indexes, row preservation, schema readiness and repeatability. Hosted startup remains read-only. Test read and write isolation on synthetic accounts.
+4. Point the single-worker Render candidate at its verified RETAINAI_V11_DATABASE_URL. Reserve RETAINAI_DATABASE_URL for v1.0. Keep exact FRONTEND_URL origins, no legacy key and HTTPS. Check health and versioned routes before the matching Vercel release. Verify VITE_API_URL, passkey RP origins, cookie-blocked sign-in fallback, browser recovery and downloads. Resume writes after verification.
+5. On failure pause writes, preserve the failed target for reconciliation and restore the prior frontend, backend and matching old database connection together. Verify ownership and totals before reopening. Reconcile any accepted post-cutover writes before switching databases. Never attach unscoped code to upgraded storage. No destructive down migration is provided.
+
 **Checkpoint · 30 December 2026**
 
 **Goal** A visitor can open [RetainAI](https://retention-ai-web.vercel.app/) with VS Code closed, wait through a sleeping backend, explore the benchmark, score a sample employee, review history, manage both kinds of plans and run a hypothetical comparison.

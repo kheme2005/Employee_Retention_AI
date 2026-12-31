@@ -8,6 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.database import prepare_storage
+from backend.accounts import router as accounts_router,limit
+from backend.activity import router as activity_router
+from backend.policy import Policy,DEFAULT
+from backend.followups import router as workforce_router
+from backend.evaluation import evaluation
 from backend.origins import ALLOWED_ORIGINS
 from backend.passkeys import router as auth_router
 from backend.scoring import (
@@ -41,7 +46,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Employee Retention AI API",
     description="Backend API for employee workforce analytics",
-    version="1.0"
+    version="1.1"
 )
 
 
@@ -49,9 +54,11 @@ app = FastAPI(
 # CORS CONFIGURATION
 # -----------------------------------
 
-app.add_middleware(
+def install_cors():
+    app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "HEAD"],
     allow_headers=["Authorization", "Content-Type", "X-Confirm-Clear"],
 )
@@ -70,6 +77,10 @@ async def validation_error(_request, exc):
 
 # Versioned record paths fail closed against the earlier, unscoped API.
 app.include_router(auth_router)
+app.include_router(accounts_router)
+app.include_router(activity_router)
+app.include_router(workforce_router)
+app.get("/api/performance")(evaluation)
 app.include_router(history_router, prefix="/v2")
 app.include_router(retention_router, prefix="/v2")
 app.include_router(history_router)
@@ -80,16 +91,38 @@ app.include_router(simulator_router)
 
 @app.middleware("http")
 async def private_responses(request, call_next):
+    path=request.url.path.removeprefix("/v2")
+    if request.method!="OPTIONS":
+        client=request.client.host if request.client else "unknown"
+        try:
+            limit(("api",client),600,60)
+            if request.method=="POST":
+                if path.startswith("/api/auth/"):
+                    limit(("auth",client),45,60)
+                if path in ("/api/work/import","/api/work/batch","/api/work/export","/api/insights/manual"):
+                    limit(("compute",client),35,60)
+        except HTTPException as exc:
+            return JSONResponse({"detail":exc.detail},status_code=429,headers=exc.headers)
     if request.method in {"POST", "PATCH"}:
         length = request.headers.get("content-length")
         if length is None:
             return JSONResponse({"detail": "Content length required."}, status_code=411)
-        if not length.isdigit() or len(length) > 8 or int(length) > 65536:
+        maximum = 3_000_000 if request.url.path in {"/api/work/import", "/api/work/export"} else 65536
+        if request.url.path == "/api/work/batch":
+            maximum = 100_000
+        if path.startswith("/api/auth/"):
+            limit_bytes=32768 if path.endswith("/verify") else 12288
+            maximum=min(maximum,limit_bytes)
+        if not length.isdigit() or len(length) > 8 or int(length) > maximum:
             return JSONResponse({"detail": "Request too large."}, status_code=413)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+# Include CORS headers on early request-limit responses as well.
+install_cors()
 
 
 # -----------------------------------
@@ -238,13 +271,13 @@ def get_analytics(department: str = "All"):
 # -----------------------------------
 
 @app.post("/api/predict")
-def predict_employee(employee: EmployeeInput):
+def predict_employee(employee: EmployeeInput,limits:Policy=DEFAULT):
 
     try:
         probability = score(prepare_features(employee))
         return {
-            **result_fields(probability),
-            "threshold": percentage(THRESHOLD),
+            **result_fields(probability,limits),
+            "medium_threshold":limits[0], "threshold": limits[1],
             "message": (
                 "This prediction is decision support only, "
                 "not a final HR decision."
@@ -262,8 +295,8 @@ def predict_employee(employee: EmployeeInput):
 # -----------------------------------
 
 @app.get("/api/risk-analytics")
-@lru_cache(maxsize=1)
-def get_risk_analytics():
+@lru_cache(maxsize=4)
+def get_risk_analytics(limits:Policy=DEFAULT):
     try:
         scores = probabilities(df)
         employees = []
@@ -276,7 +309,7 @@ def get_risk_analytics():
                 "monthly_income": int(employee["MonthlyIncome"]),
                 "years_at_company": int(employee["YearsAtCompany"]),
                 "overtime": str(employee["OverTime"]),
-                **result_fields(scores[position]),
+                **result_fields(scores[position],limits),
             })
 
         # Highest-risk employees appear first.
