@@ -264,3 +264,10 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 - The owner subsequently confirmed real Google sign-in and Brevo delivery. The temporary external review ended and the tunnel was stopped.
 - Updated navigation, onboarding, review dates, prediction labels, plan layouts and reports. Simulator results now ignore late responses and show consistent percentage-point changes across exports.
 - Focused tests, Chrome checks, lint and build passed. Both local services returned HTTP 200. SQLite integrity passed and the checked records matched the backup. Production remained unchanged.
+
+### 31 December 2026 · Coordinated v1.1 release candidate
+
+- Confirmed the live v1.0 database by correlating production reads with Neon table scans. Created a separate backup at 12:26:57 UTC, restored it into retainai-live-v11 and compared all original rows, schema, privileges and sequences. Migration 002 and restricted runtime checks passed on that isolated restore. The source remained writable.
+- Published fe4db44 on the feature branch with Vercel Git builds held and a separate Render database variable. Linux CI passed after isolating the PostgreSQL socket in c2a3cd2.
+- Froze writes to retainai-live-v2 and confirmed the source matched the restore before switching. Render serves c2a3cd2 and Vercel serves b1b02b7. Keep the source frozen. Preserve any new v1.1 writes and reconcile them before a coordinated rollback.
+- Both main checks passed. Verified 18 guest routes, desktop and mobile navigation, live prediction and explanations, scenario comparisons, file downloads and the Google button. Rechecked the original history records after cutover. Interactive account verification is tracked in V1_1_PROGRESS.md.

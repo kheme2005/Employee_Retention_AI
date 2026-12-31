@@ -12,13 +12,15 @@
 - [x] Verify signed Google test tokens, local Brevo delivery controls and isolated recovery with synthetic messages.
 - [x] Verify real Google sign-in and Brevo registration, resend and password recovery locally.
 - [x] Complete dashboard polish and targeted Chrome checks in both themes at 360 and 1440 pixels.
-- [ ] Verify physical passkeys and check hosted CI after publication is authorized.
+- [x] Hosted CI passed dashboard and API jobs, including PostgreSQL migration and restore, on c2a3cd2.
+- [ ] Verify physical passkeys in production.
 - [x] Owner authorized the coordinated release. Restored and verified the fresh backup and migrated only the isolated v1.1 target.
-- [ ] Rehearse hosted backup, migration, restore, CORS, passkeys and cross-site cookie behavior with explicit authorization.
+- [x] Verified hosted backup, restore, migration and CORS. Released the backend first and verified all 18 dashboard routes on the production domain.
+- [ ] Confirm production email delivery, interactive login and cross-site session behavior.
 
 ### Future release and rollback
 
-1. Check Git revisions, host targets, Neon project and exact active branch ID again. Treat `retainai-live-v2` as the last recorded active branch and `production` as the old source. Confirm the accepted change set includes untracked modules, lockfile and requirements. Keep automatic release triggers in mind.
+1. Check Git revisions, host targets, Neon project and exact active branch ID again. The active branch is `retainai-live-v11`. Keep `retainai-live-v2` frozen for v1.0 rollback and preserve the original `production` branch. Confirm the accepted change set includes untracked modules, lockfile and requirements. Keep automatic release triggers in mind.
 2. After approval, plan a write freeze, capture pre-cutover counts, IDs, ownership and schema, back up the active database and verify a restore on an isolated candidate. Avoid losing writes during cutover. Keep the old serving target and revision pair available for rollback.
 3. Only on the explicitly verified candidate, use a direct nonpooled PostgreSQL connection in DATABASE_URL outside Render and run `python -m backend.database --apply`. This transaction upgrades history and plans and adds people, imports, batches, scenarios, outcomes, preferences and login_sessions. Migration 002 preserves passkey workspace IDs when introducing account identities and adds verification challenges, activity, thresholds and the saved medium boundary. Check constraints, indexes, row preservation, schema readiness and repeatability. Hosted startup remains read-only. Test read and write isolation on synthetic accounts.
 4. Point the single-worker Render candidate at its verified RETAINAI_V11_DATABASE_URL. Reserve RETAINAI_DATABASE_URL for v1.0. Keep exact FRONTEND_URL origins, no legacy key and HTTPS. Check health and versioned routes before the matching Vercel release. Verify VITE_API_URL, passkey RP origins, cookie-blocked sign-in fallback, browser recovery and downloads. Resume writes after verification.
@@ -28,7 +30,7 @@
 
 **Goal** A visitor can open [RetainAI](https://retention-ai-web.vercel.app/) with VS Code closed, wait through a sleeping backend, explore the benchmark, score a sample employee, review history, manage both kinds of plans and run a hypothetical comparison.
 
-**Current position** Released on 30 December 2026. Render runs `d35f5b8` and Vercel runs `74aad90`. The latter contains the same backend. The active Neon branch is `retainai-live-v2`. The original `production` branch and `retainai-backup-20261230` retain pre-release data. Use only fictional data on the public site.
+**v1.0 historical checkpoint** Released on 30 December 2026. Render runs `d35f5b8` and Vercel runs `74aad90`. The latter contains the same backend. The active Neon branch is `retainai-live-v2`. The original `production` branch and `retainai-backup-20261230` retain pre-release data. Use only fictional data on the public site.
 
 Checked boxes describe evidence at the checkpoint. Open boxes require verification or implementation. A test from an earlier build is not a pass for the next release.
 

@@ -2,7 +2,7 @@
 
 ## Local v1.1 review · 31 December 2026
 
-The v1.1 release branch is `feature/retainai-v1.1`. See [review progress](V1_1_PROGRESS.md) and [release and rollback](ROADMAP.md#local-v11-review).
+[RetainAI v1.1](https://retention-ai-web.vercel.app/) is live. Open the [guest dashboard](https://retention-ai-web.vercel.app/#overview) to explore the benchmark with fictional inputs. See [review progress](V1_1_PROGRESS.md) and [release and rollback](ROADMAP.md#local-v11-review).
 
 Use the existing Python 3.13 dashboard environment. New runtime packages include openpyxl and defusedxml for restricted workbook import, ReportLab for PDF, Lucide React and locally bundled Inter. The package lock and backend requirements specify versions. For a clean setup install backend/requirements.txt in .venv and run npm.cmd ci in frontend. With dependencies present use two PowerShell terminals from the project root.
 
@@ -33,7 +33,7 @@ The second local review uses [localhost:5174](http://localhost:5174/) and a sepa
 
 Guest and passkey entry work without external providers. Sign in to the intended workspace before linking an additional method in My Account. Email and Google stay unavailable until configured on the API. Keep passwords and provider secrets out of Vite and Git.
 
-- For [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), configure consent and any test users. Set `GOOGLE_CLIENT_ID` to a Web client ID. Authorize the exact JavaScript origins in use, including `http://localhost:5174` for this review, `http://localhost:5173` for the standard launcher or `https://retention-ai-web.vercel.app` for a future release. The ID token flow needs no client secret.
+- For [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), configure consent and any test users. Set `GOOGLE_CLIENT_ID` to a Web client ID. Authorize the exact JavaScript origins in use, including `http://localhost:5174` for this review, `http://localhost:5173` for the standard launcher or `https://retention-ai-web.vercel.app` in production. The ID token flow needs no client secret.
 - For the additional preview only, fill in the ignored `backend/.env.local` using `backend/.env.example` as the template. Preserve existing values. Enter `GOOGLE_CLIENT_ID`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` and one explicitly approved `RETAINAI_TEST_EMAIL`. Refresh the sign-in page after saving. System variables take priority. Local delivery is restricted to that inbox. Links use the configured frontend on loopback. Hosted mail requires an HTTPS frontend and separately configured backend variables.
 - Brevo HTTPS is the default. To select SMTP explicitly set `RETAINAI_MAIL_PROVIDER=smtp` and `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` in the API process. Use port 587 for STARTTLS or `SMTP_PORT=465` for implicit TLS. A failed submission is never automatically resent. Provider acceptance does not prove inbox delivery.
 - Enter the one-time code on the matching form. Codes expire after ten minutes, replacement or API restart. Wait one minute between requests. Passwords use Argon2id and must contain 15 to 128 characters. Recovery revokes all active sessions. Keep one worker for challenges and rate limits.

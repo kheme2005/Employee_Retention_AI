@@ -2,7 +2,7 @@
 
 ## Local v1.1 review · 31 December 2026
 
-On `feature/retainai-v1.1`, read [V1_1_PROGRESS.md](V1_1_PROGRESS.md) before resuming. Use the README review launcher instead of the v1.0 local database commands below. The deployed v1.0 workflow remains separate. Do not publish or migrate hosted data without explicit approval.
+On `feature/retainai-v1.1`, read [V1_1_PROGRESS.md](V1_1_PROGRESS.md) before resuming. Use the README review launcher instead of the v1.0 local database commands below. Production v1.1 runs from main. Keep v1.0 recovery targets separate. Do not publish or migrate hosted data without explicit approval.
 
 The UI now shares the shell in App.jsx, components in Kit.jsx, fields in Fields.jsx and workspace helpers in work.js. Predictions.jsx owns the guided form. The remaining feature pages are loaded by App.jsx. Keep workspace IDs server-derived. The new work routes live in workforce.py and followups.py. The migration in workspace_schema.py runs inside database.migrate. Use one API worker for passkey challenges and progress counters. Login session digests now persist with absolute expiry. Never print browser cookies or tokens.
 
