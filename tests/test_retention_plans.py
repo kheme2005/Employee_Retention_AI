@@ -248,8 +248,12 @@ def check_postgres(bin_dir):
                         "--pwfile", pwfile, "-D", cluster, "--encoding=UTF8", "--locale=C"],
                        check=True, stdout=subprocess.DEVNULL)
         ctl = [bin_dir / "pg_ctl", "-D", cluster, "-w"]
-        subprocess.run(ctl + ["-l", temp / "postgres.log", "-o", f"-h 127.0.0.1 -p {port}", "start"],
-                       check=True)
+        options = f"-h 127.0.0.1 -p {port}"
+        if os.name == "posix":
+            # Hosted Linux runners cannot write the system PostgreSQL socket directory.
+            import shlex
+            options += f" -k {shlex.quote(str(temp))}"
+        subprocess.run(ctl + ["-l", temp / "postgres.log", "-o", options, "start"], check=True)
         try:
             os.environ["RENDER"] = ""
             os.environ["DATABASE_URL"] = (
