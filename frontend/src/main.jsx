@@ -19,8 +19,8 @@ try {
   /* optional */
 }
 if (restore) {
-  root.render(<p role="status">Restoring your private workspace…</p>)
-  api('/api/auth/resume', { method: 'POST', body: '{}', signal: AbortSignal.timeout(12000) })
+  root.render(<p role="status">Restoring your private workspace… Startup can take a few minutes. This page will continue automatically.</p>)
+  api('/api/auth/resume', { method: 'POST', body: '{}' })
     .then((r) => {
       if (r.active) changeSession(r.token, r.expires_in)
     })

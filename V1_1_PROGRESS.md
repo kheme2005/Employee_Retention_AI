@@ -118,3 +118,11 @@ Post-cutover verification. Confirmed all five Neon branches ready and the origin
 - Natural idle startup produced HTTP 200 after about 58 seconds. The browser missed the 125-second dashboard readiness deadline and the first warm check also timed out. A subsequent clean warm load showed four overview cards within five seconds. Automatic cold recovery remains unverified. Preserve the deployed build and existing backup.
 
 The owner confirmed Brevo Free with remaining credits. Inbox delivery and interactive sign-in still need confirmation. Native selection in Predictions reverted to its old value on b1b02b7. The shared Fields.jsx fix passed lint, build and the isolated Chrome test with FLOW=polish and FIELDS_ONLY=1. Publish the frontend correction with Render skipped and verify on the public Predictions route without saving a prediction.
+
+## 1 January 2027 · Final verification
+
+Dropdown correction 34662ec passed live native input checks. Replaced periodic health polling with shared startup and concurrent GET handling, capped backoff and explicit connection feedback. Private session resume waits for readiness. Ten API tests, lint, build and disposable Chrome recovery passed, including 80 seconds of gateway failures and an unchanged draft after a failed prediction request.
+
+FLOW=private passed in isolated Chrome on disposable SQLite, covering two private accounts, editing, CSV import, bulk scoring, history, thresholds, saved scenarios, plans, outcomes, file exports, revocation and session refresh. No production write script ran. Owner confirmed physical passkey and email access. Approved workspace shows verified email, a passkey and revocation. Confirm Google and reset evidence separately.
+
+An additional idle-tab test and the final build passed. The live owner reports completing the reset and Google steps. At the first follow-up, the approved workspace still had no password reset or Google link event. Verify these independently before marking them passed. Keep the prior write freeze and backups untouched.

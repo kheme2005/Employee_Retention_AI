@@ -456,6 +456,7 @@ function Workspace({ signed, account, status, check, dark, small, toggle, shrink
             title="Check backend connection"
             aria-label={'Backend ' + status}
             className="connection"
+            disabled={status === 'Connecting' || status === 'Checking'}
             onClick={check}
           >
             <i />
@@ -543,7 +544,12 @@ function Workspace({ signed, account, status, check, dark, small, toggle, shrink
             <h1>{page}</h1>
             <span className="mode">{signed ? 'Private · Fictional records' : 'Demo · IBM benchmark'}</span>
           </header>
-          {['Offline', 'Unavailable', 'Connecting'].includes(status) && (
+          {status === 'Connecting' && (
+            <p role="status" className="api-notice">
+              Connecting to RetainAI… Startup can take a few minutes. This page will continue automatically.
+            </p>
+          )}
+          {['Offline', 'Unavailable'].includes(status) && (
             <ErrorText error={'Backend ' + status.toLowerCase()} retry={check} />
           )}
           <PageBoundary key={page}>

@@ -46,7 +46,7 @@ RetainAI is an academic HR decision-support project. Explore the IBM benchmark, 
 
 [Public dashboard](https://retention-ai-web.vercel.app/) | [API health](https://employee-retention-ai-api.onrender.com/) | [API documentation](https://employee-retention-ai-api.onrender.com/docs)
 
-The dashboard runs on Vercel, Render and Neon independently of VS Code. The [free Render service](https://render.com/docs/free) can sleep after inactivity. Leave the dashboard open during startup and use its recovery controls if needed. See [project history](PROJECT_HISTORY.md) for deployed revisions and [release procedures](ROADMAP.md) for recovery.
+The dashboard runs on Vercel, Render and Neon independently of VS Code. The [free Render service](https://render.com/docs/free) can sleep after inactivity. Leave the dashboard open while it reconnects. Startup checks retry for up to three minutes. If a save cannot be confirmed, check the records before submitting again. See [project history](PROJECT_HISTORY.md) for deployed revisions and [release procedures](ROADMAP.md) for recovery.
 
 ## Architecture
 

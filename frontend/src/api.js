@@ -11,8 +11,11 @@ if (!import.meta.env?.PROD && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(ba
   throw new Error('Development requires a loopback API.')
 }
 
-// Immediate gateway failures can continue throughout a roughly 50-second cold start.
-const delays = [3000, 7000, 15000, 25000]
+// Even immediate gateway errors get a final attempt after 140 seconds.
+const delays = [3000, 7000, 15000, 25000, 30000, 30000, 30000]
+const readBudget = 180000
+const pendingReads = new Map()
+let lastSuccess = null
 const transient = new Set([408, 502, 503, 504])
 
 let status = 'Checking'
@@ -145,6 +148,7 @@ export function currentSession() {
 
 export function changeSession(token = '', seconds = 0) {
   clearTimeout(sessionTimer)
+  pendingReads.clear()
   session = token
   if (token) sessionTimer = setTimeout(() => changeSession(), seconds * 1000)
   window.dispatchEvent(new Event('workspacechange'))
@@ -168,13 +172,13 @@ function requestHeaders(path, method, body) {
   return headers
 }
 
-async function attempt(path, { method, body, signal, records, headers }) {
+async function attempt(path, { method, body, signal, records, headers, timeout }) {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   signal?.throwIfAborted()
   signal?.addEventListener('abort', cancel, { once: true })
   // Keep the deadline active through body consumption, including a stalled JSON stream.
-  const timer = setTimeout(cancel, method === 'GET' ? 15000 : 60000)
+  const timer = setTimeout(cancel, timeout)
   try {
     const response = await fetch(baseUrl + (records ? '/v2' : '') + path, {
       method,
@@ -193,9 +197,52 @@ async function attempt(path, { method, body, signal, records, headers }) {
   }
 }
 
-// Only GET can repeat. A failed write may already have reached the database.
+// Share concurrent reads only. A component leaving must not cancel another reader.
+function sharedRead(path, signal) {
+  signal?.throwIfAborted()
+  let entry = pendingReads.get(path)
+  if (!entry) {
+    const controller = new AbortController()
+    entry = { controller, readers: 0 }
+    pendingReads.set(path, entry)
+    entry.promise = request(path, { method: 'GET', signal: controller.signal }).finally(() => {
+      if (pendingReads.get(path) === entry) pendingReads.delete(path)
+    })
+  }
+  entry.readers++
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(signal.reason)
+    signal?.addEventListener('abort', cancel, { once: true })
+    entry.promise.then(resolve, reject).finally(() => signal?.removeEventListener('abort', cancel))
+  }).finally(() => {
+    if (--entry.readers === 0) {
+      if (pendingReads.get(path) === entry) pendingReads.delete(path)
+      entry.controller.abort()
+    }
+  })
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
+  const owner = session
+  // Wake the service once before starting expensive reads or resuming a session.
+  const idle = lastSuccess !== null && Date.now() - lastSuccess >= 15 * 60 * 1000
+  if (path !== '/' && (idle || status === 'Checking' || pendingReads.has('/'))) {
+    await sharedRead('/', signal)
+    if (owner !== session) throw new Error('Workspace changed. Try again.')
+  }
+  if (method === 'GET') return sharedRead(path, signal)
+  try {
+    return await request(path, { method, body, signal })
+  } finally {
+    // A subsequent refresh must observe the write, even if a prior GET is still running.
+    for (const key of pendingReads.keys()) if (key !== '/') pendingReads.delete(key)
+  }
+}
+
+// Only GET can repeat. A failed write may already have reached the database.
+async function request(path, { method, body, signal }) {
   const read = method === 'GET'
+  const deadline = Date.now() + readBudget
   const writes = path.startsWith('/api/history') || path.startsWith('/api/retention-plans')
   const headers = requestHeaders(path, method, body)
   function markSlow() {
@@ -208,7 +255,9 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     for (let i = 0; ; i++) {
       let result
       try {
-        result = await attempt(path, { method, body, signal, records: writes, headers })
+        const timeout = read ? Math.min(45000, deadline - Date.now()) : 60000
+        if (timeout <= 0) break
+        result = await attempt(path, { method, body, signal, records: writes, headers, timeout })
       } catch (err) {
         signal?.throwIfAborted()
         if (err.name !== 'AbortError' && !(err instanceof TypeError)) throw err
@@ -216,6 +265,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       signal?.throwIfAborted()
       const { response, data } = result || {}
       if (response?.ok && validResponse(path, method, data)) {
+        lastSuccess = Date.now()
         if (status !== 'Offline') reportConnection('Online')
         return data
       }
@@ -242,7 +292,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
         break
       }
       // A hosting wake-up page can be HTML even when it returns HTTP 200.
-      if (!read || i >= delays.length) break
+      if (!read || i >= delays.length || Date.now() + delays[i] >= deadline) break
       markSlow()
       await wait(delays[i], signal)
     }

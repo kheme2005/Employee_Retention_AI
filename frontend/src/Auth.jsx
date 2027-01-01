@@ -291,6 +291,7 @@ export default function Auth({ mode, guest, expired, withCode }) {
             Your session expired or could not be restored. Sign in to access private records.
           </p>
         )}
+        {providers.loading && <p role="status">Connecting to sign-in services… This may take a few minutes.</p>}
         <ErrorText {...providers} />
         {reset ? (
           <>

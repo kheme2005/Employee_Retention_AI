@@ -38,33 +38,32 @@ export function useConnection() {
   const status = useSyncExternalStore(subscribe, connectionStatus)
   const [revision, setRevision] = useState(0)
   useEffect(() => {
-    let timer
     let controller
     function check() {
-      clearTimeout(timer)
-      controller?.abort()
       if (!navigator.onLine) {
+        controller?.abort()
         reportConnection('Offline')
         return
       }
-      if (document.hidden) return
+      if (document.hidden || (controller && !controller.signal.aborted)) return
       if (connectionStatus() !== 'Online') reportConnection('Checking')
       controller = new AbortController()
       const { signal } = controller
       api('/', { signal }).catch(() => {
         if (!signal.aborted) reportConnection('Unavailable')
       }).finally(() => {
-        if (!signal.aborted) timer = setTimeout(check, 60000)
+        if (!signal.aborted) controller = null
       })
     }
-    timer = setTimeout(check, 0)
-    document.addEventListener('visibilitychange', check)
+    // No polling while the dashboard is idle. Check on demand or after reconnect.
+    const timer = setTimeout(() => {
+      if (revision || connectionStatus() !== 'Online') check()
+    }, 0)
     window.addEventListener('online', check)
     window.addEventListener('offline', check)
     return () => {
       clearTimeout(timer)
       controller?.abort()
-      document.removeEventListener('visibilitychange', check)
       window.removeEventListener('online', check)
       window.removeEventListener('offline', check)
     }

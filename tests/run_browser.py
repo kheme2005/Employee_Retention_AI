@@ -76,6 +76,8 @@ def run():
                       "visual.cjs" if capture else "browser_check.cjs")
             if env.get("FLOW") == "polish":
                 script = "polish.cjs"
+            if env.get("FLOW") in {"recovery", "private"}:
+                script = env["FLOW"] + ".cjs"
             subprocess.run(["node", root / "tests" / script, origin], check=True, env=env)
         finally:
             server.terminate()

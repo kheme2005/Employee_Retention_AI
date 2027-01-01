@@ -13,11 +13,12 @@
 - [x] Verify real Google sign-in and Brevo registration, resend and password recovery locally.
 - [x] Complete dashboard polish and targeted Chrome checks in both themes at 360 and 1440 pixels.
 - [x] Hosted CI passed dashboard and API jobs, including PostgreSQL migration and restore, on c2a3cd2.
-- [ ] Verify physical passkeys in production.
+- [x] Owner confirmed physical passkey and email access. Verified registration and revocation events for the approved test workspace.
 - [x] Owner authorized the coordinated release. Restored and verified the fresh backup and migrated only the isolated v1.1 target.
 - [x] Verified hosted backup, restore, migration and CORS. Released the backend first and verified all 18 dashboard routes on the production domain.
 - [ ] Confirm production email delivery, interactive login and cross-site session behavior.
 - [x] Verify native dropdown selections and validation in Predictions and the employee editor in isolated Chrome.
+- [x] Verify bounded recovery, idle request behavior and draft preservation locally. Exercise isolated private workflows across two workspaces.
 
 ### Future release and rollback
 

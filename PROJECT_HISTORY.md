@@ -275,3 +275,8 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 ### 31 December 2026 · Prediction dropdown correction
 
 - Reproduced a native Chrome selection reverting between input and change in the deployed form. Moved validation updates into the same handler as value changes. The disposable Chrome test uses native keys for empty and prefilled predictions, missing-field errors, step navigation and the employee editor. Targeted Chrome, lint and build passed.
+
+### 1 January 2027 · Startup and workspace verification
+
+- Confirmed the deployed dropdown fix. Replaced periodic health requests with bounded, shared startup checks. Session restoration waits for readiness. A request after 15 idle minutes checks the service before sending changes. Writes never retry automatically.
+- Eleven API tests passed. Chrome recovered after an 80-second simulated outage, preserved a draft after a failed request and submitted the write once. The disposable private test covered two accounts and the full fictional retention workflow. No production workspace records were created by the automation.
