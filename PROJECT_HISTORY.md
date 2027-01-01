@@ -280,3 +280,5 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 
 - Confirmed the deployed dropdown fix. Replaced periodic health requests with bounded, shared startup checks. Session restoration waits for readiness. A request after 15 idle minutes checks the service before sending changes. Writes never retry automatically.
 - Eleven API tests passed. Chrome recovered after an 80-second simulated outage, preserved a draft after a failed request and submitted the write once. The disposable private test covered two accounts and the full fictional retention workflow. No production workspace records were created by the automation.
+- Vercel deployed 84608af to retention-ai-web. Both GitHub checks passed. The separate employee-retention-ai project rejected its API URL. Keep its last deployment intact and ignore future Git builds there. Render stayed on c2a3cd2.
+- Brevo confirmed delivery of registration, reset, resend and password-change messages. The owner confirmed password and physical passkey access. Google sign-in succeeded separately. The link conflict did not merge the accounts.

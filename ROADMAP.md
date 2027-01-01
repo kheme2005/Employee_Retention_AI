@@ -16,7 +16,7 @@
 - [x] Owner confirmed physical passkey and email access. Verified registration and revocation events for the approved test workspace.
 - [x] Owner authorized the coordinated release. Restored and verified the fresh backup and migrated only the isolated v1.1 target.
 - [x] Verified hosted backup, restore, migration and CORS. Released the backend first and verified all 18 dashboard routes on the production domain.
-- [ ] Confirm production email delivery, interactive login and cross-site session behavior.
+- [x] Verified production registration, email resend, reset, session revocation, password login and physical passkey access. Google sign-in succeeded separately. The owner chose to preserve separate workspaces after the link conflict.
 - [x] Verify native dropdown selections and validation in Predictions and the employee editor in isolated Chrome.
 - [x] Verify bounded recovery, idle request behavior and draft preservation locally. Exercise isolated private workflows across two workspaces.
 
@@ -150,7 +150,7 @@ Run the checks from [AGENTS.md](AGENTS.md). Record the Git revision, local chang
 
 1. Reconfirm the live commit, project, branch and runtime configuration. Obtain approval before release actions. Keep credentials and private comparisons out of logs.
 2. For schema changes, pause writes, verify the backup and restore, migrate the restored target and verify access before switching. Verify holds if automatic promotion could mix incompatible versions. Where backward compatibility permits, publish the API first and hold UI changes until it is ready.
-3. Review the staged inventory, credential scan and whitespace before each commit. Verify the remote SHA. A frontend-only commit can include `[skip render]`. After verifying the preceding production deployment, a separate documentation push can include `[skip render] [skip vercel]`. The Vercel ignore command checks the subject and limits eligible changes to the four root guides and the ignore configuration itself. Never use these markers for a mixed push. Verify public aliases, API readiness and compatible code revisions.
+3. Review the staged inventory, credential scan and whitespace before each commit. Verify the remote SHA. A frontend-only commit can include `[skip render]`. After verifying the preceding production deployment, a separate documentation push can include `[skip render] [skip vercel]`. The Vercel ignore script checks the subject and limits eligible changes to the five root guides and the ignore configuration itself. It always skips the separate legacy employee-retention-ai project by ID. Never use both markers for a mixed push. Verify public aliases, API readiness and compatible code revisions.
 4. Verify the site after natural sleep with local servers stopped. Use only authorized synthetic workspaces for writes and verify cleanup.
 
 ### Backup and migration verification for future releases
