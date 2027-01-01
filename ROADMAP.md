@@ -19,6 +19,7 @@
 - [x] Verified production registration, email resend, reset, session revocation, password login and physical passkey access. Google sign-in succeeded separately. The owner chose to preserve separate workspaces after the link conflict.
 - [x] Verify native dropdown selections and validation in Predictions and the employee editor in isolated Chrome.
 - [x] Verify bounded recovery, idle request behavior and draft preservation locally. Exercise isolated private workflows across two workspaces.
+- [x] Confirm a real Render shutdown and automatic production dashboard recovery in one visit. Confirm the separate legacy Vercel project skips Git builds.
 
 ### Future release and rollback
 

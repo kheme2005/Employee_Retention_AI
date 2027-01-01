@@ -2,7 +2,7 @@
 
 **Branch** `feature/retainai-v1.1` in Employee_Retention_AI, based on 29ca2c8. The owner authorized coordinated release to the existing free services on 31 December 2026.
 
-**Release status** [v1.1 is live](https://retention-ai-web.vercel.app/). See the latest release entry below for pending verification. Earlier local-only restrictions describe previous checkpoints. The temporary external tunnel is stopped.
+**Release status** [v1.1 is live](https://retention-ai-web.vercel.app/). The final handoff below supersedes earlier checkpoints. The temporary external tunnel is stopped.
 
 ## Completed stages and files
 
@@ -134,3 +134,9 @@ Brevo delivered one verification email, two password recovery emails and one cha
 The owner chose to keep the Google workspace separate. Google login and logout succeeded, and the owner reported a successful refresh. Same-account Google linking was declined by the service. No merging is authorized. Vercel 84608af failure isolated to employee-retention-ai, whose API URL failed the build guard. The live retention-ai-web project built successfully. The owner authorized skipping only that other project by exact ID. Tested the rule on the release revision. Verify the next marked documentation commit cancels without moving the public alias.
 
 At 13:10 UTC the first live idle window was interrupted by periodic root requests. The local outage test is verified. Do not infer a genuine cold start from elapsed time alone. Confirm Render startup and browser recovery together.
+
+### Final v1.1 handoff · 1 January 2027
+
+The recurring traffic stopped. Render logged shutdown at 13:26:01 UTC and startup completion at 13:28:46 UTC. A single clean Chrome visit to the production dashboard showed the startup notice and 1,470 benchmark profiles after 51.015 seconds. Two health attempts, one workspace GET, no reload, no local requests and no page errors. The separate 80-second recovery check was simulated.
+
+Release v1.1 uses Vercel 84608af and Render c2a3cd2. The 486c3f4 rule change skipped the marked commit as expected. The canonical domain remained on its working build. The API URL guard still applies. Keep Google and email workspaces separate, retain the existing backups and keep v1.0 writes frozen. Private workflow verification used disposable SQLite. No production cleanup is required.
