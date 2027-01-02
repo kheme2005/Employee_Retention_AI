@@ -21,6 +21,11 @@
 - [x] Verify bounded recovery, idle request behavior and draft preservation locally. Exercise isolated private workflows across two workspaces.
 - [x] Confirm a real Render shutdown and automatic production dashboard recovery in one visit. Confirm the separate legacy Vercel project skips Git builds.
 
+### v1.1.1 maintenance · 2 January 2027
+
+- [x] Verify all 1,470 benchmark rows, PDF pagination and a user-initiated download after blocking automatic download.
+- [x] Check benchmark and private profile labels, empty workspace actions, filtered results and startup feedback in isolated Chrome.
+
 ### Future release and rollback
 
 1. Check Git revisions, host targets, Neon project and exact active branch ID again. The active branch is `retainai-live-v11`. Keep `retainai-live-v2` frozen for v1.0 rollback and preserve the original `production` branch. Confirm the accepted change set includes untracked modules, lockfile and requirements. Keep automatic release triggers in mind.

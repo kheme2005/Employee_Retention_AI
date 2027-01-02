@@ -770,6 +770,16 @@ svg[hidden] {
   gap: 5px;
   color: var(--muted);
 }
+.empty .row {
+  justify-content: center;
+}
+.exports small {
+  flex-basis: 100%;
+}
+.exports a {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .exports button,
 .plan button {
   min-height: 35px;

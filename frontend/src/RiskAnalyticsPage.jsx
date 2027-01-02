@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useWork, group, pct, roles, label } from './work'
 import { Directory } from './Employees'
 import { Ring } from './Charts'
-import { Stats, Panel, Table, Empty } from './Kit'
+import { Stats, Panel, Table, Empty, EmptyWorkforce } from './Kit'
 export default function RiskAnalyticsPage() {
   const { people, view } = useWork(),
     [risk, set] = useState('')
+  if (!people.length) return <EmptyWorkforce />
   const rows = people
     .filter((p) => p.risk_level)
     .sort((a, b) => b.attrition_probability - a.attrition_probability)

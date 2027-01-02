@@ -9,9 +9,9 @@ import {
   scenarioRows,
   evaluationRows,
 } from './work'
-import { Panel, Exports, ErrorText } from './Kit'
+import { Panel, Exports, ErrorText, EmptyWorkforce } from './Kit'
 export default function Reports() {
-  const { people, plans, batches, scenarios, outcomes, go, name } = useWork()
+  const { people, plans, batches, scenarios, outcomes, go, name, profileLabel } = useWork()
   const history = useApiRead('/api/history'),
     evaluation = useApiRead('/api/performance')
   const reports = {
@@ -42,33 +42,39 @@ export default function Reports() {
         <section className="stack" key={category}>
           <h2>{category}</h2>
           <div className="grid duo">
-            {entries.map(([title, rows, page]) => (
-              <Panel key={title} title={title}>
-                <small>
-                  {rows.length - 1} rows ·{' '}
-                  {title === 'Bulk prediction'
-                    ? 'Latest batch'
-                    : title === 'Model evaluation'
-                      ? 'Held-out benchmark'
-                      : 'Workspace'}
-                </small>
-                <Exports
-                  title={title}
-                  rows={rows}
-                  summary={
-                    'Active profiles ' +
-                    people.length +
-                    ' · High risk ' +
-                    people.filter((p) => p.risk_level === 'High').length +
-                    ' · Open plans ' +
-                    plans.filter((p) => !p.archived && p.status !== 'Completed').length
-                  }
-                />
-                <button className="link" onClick={() => go(page)}>
-                  Open {page}
-                </button>
-              </Panel>
-            ))}
+            {category === 'Workforce' && !people.length ? (
+              <EmptyWorkforce />
+            ) : (
+              entries.map(([title, rows, page]) => (
+                <Panel key={title} title={title}>
+                  <small>
+                    {rows.length - 1} rows ·{' '}
+                    {title === 'Bulk prediction'
+                      ? 'Latest batch'
+                      : title === 'Model evaluation'
+                        ? 'Held-out benchmark'
+                        : 'Workspace'}
+                  </small>
+                  <Exports
+                    keepPdf={category === 'Workforce'}
+                    title={title}
+                    rows={rows}
+                    summary={
+                      profileLabel +
+                      ' ' +
+                      people.length +
+                      ' | High risk ' +
+                      people.filter((p) => p.risk_level === 'High').length +
+                      ' | Open plans ' +
+                      plans.filter((p) => !p.archived && p.status !== 'Completed').length
+                    }
+                  />
+                  <button className="link" onClick={() => go(page)}>
+                    Open {page}
+                  </button>
+                </Panel>
+              ))
+            )}
           </div>
         </section>
       ))}

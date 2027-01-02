@@ -75,6 +75,25 @@ export function Empty({ children }) {
     </div>
   )
 }
+export function EmptyWorkforce({ onAdd }) {
+  const { all, signed, go } = useWork()
+  if (!signed) return <Empty>No benchmark profiles available.</Empty>
+  return (
+    <Empty>
+      {all.length
+        ? 'No active employees. You can restore archived profiles from Employees.'
+        : 'No employees yet. Add a fictional employee or import a file to get started.'}
+      <div className="row">
+        <button type="button" className="primary" onClick={onAdd || (() => go('Employees', { add: true }))}>
+          Add Employee
+        </button>
+        <button type="button" onClick={() => go('Import & Bulk Prediction')}>
+          Import Employees
+        </button>
+      </div>
+    </Empty>
+  )
+}
 export function Loading() {
   return (
     <div role="status" className="skeleton">
@@ -150,6 +169,7 @@ export function PersonSelect({ value, set }) {
   const { people } = useWork(),
     [q, search] = useState('')
   const visible = people.filter((p) => matches(p, q))
+  if (!people.length) return value ? null : <EmptyWorkforce />
   return (
     <div className="row">
       <input
@@ -168,15 +188,43 @@ export function PersonSelect({ value, set }) {
     </div>
   )
 }
+function PdfLink({ file }) {
+  const link = useRef(null)
+  useEffect(() => {
+    const url = URL.createObjectURL(file.blob)
+    link.current.href = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return (
+    <small role="status">
+      PDF ready.{' '}
+      <a ref={link} download={file.name}>
+        Download again
+      </a>
+    </small>
+  )
+}
 export function Exports({
   title,
   rows,
   filters,
   summary,
+  keepPdf = false,
   disabled = false,
   formats = ['csv', 'xlsx', 'pdf'],
 }) {
   const t = useTask()
+  const [format, setFormat] = useState('')
+  const [pdf, setPdf] = useState(null)
+  const snapshot = () => JSON.stringify([title, rows, filters, summary])
+  function generate(kind) {
+    return t.run(async () => {
+      setFormat(kind)
+      if (kind === 'pdf') setPdf(null)
+      const file = await report(kind, title, rows, filters, summary)
+      if (keepPdf && kind === 'pdf') setPdf({ ...file, snapshot: snapshot() })
+    })
+  }
   return (
     <div className="row exports">
       <Download />
@@ -185,11 +233,13 @@ export function Exports({
           type="button"
           key={k}
           disabled={disabled || t.busy || rows.length < 2}
-          onClick={() => t.run(() => report(k, title, rows, filters, summary))}
+          onClick={() => generate(k)}
         >
           {k.toUpperCase()}
         </button>
       ))}
+      {t.busy && format === 'pdf' && <small role="status">Preparing PDF…</small>}
+      {!disabled && pdf && pdf.snapshot === snapshot() && <PdfLink file={pdf} />}
       <ErrorText error={t.error} />
     </div>
   )

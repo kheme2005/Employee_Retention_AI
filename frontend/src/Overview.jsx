@@ -1,11 +1,11 @@
 import { displayDate, stamp, hasLabels, reviews, zone } from './presentation'
 import { Users, UserMinus, ShieldAlert, ListChecks, ScanLine, FileUp, ArrowUpRight } from 'lucide-react'
 import { useWork, pct, roles, group, label } from './work'
-import { Stats, Panel, Empty, Badge, ReviewBadge } from './Kit'
+import { Stats, Panel, Empty, EmptyWorkforce, Badge, ReviewBadge } from './Kit'
 import { Bars, Ring } from './Charts'
 import { useApiRead } from './useApi'
 export default function Overview() {
-  const { people, go, plans, due, imports, batches, signed, view, thresholds } = useWork()
+  const { people, go, plans, due, imports, batches, signed, view, thresholds, profileLabel } = useWork()
   const history = useApiRead('/api/history')
   const known = people.filter((p) => p.actual),
     lost = known.filter((p) => p.actual === 'Yes').length,
@@ -35,10 +35,12 @@ export default function Overview() {
           </p>
         </div>
         <div className="row">
-          <button onClick={() => go('Import & Bulk Prediction')}>
-            <FileUp />
-            Import employees
-          </button>
+          {people.length > 0 && (
+            <button onClick={() => go('Import & Bulk Prediction')}>
+              <FileUp />
+              Import employees
+            </button>
+          )}
           <button onClick={() => go('Risk Analytics')}>
             Explore risk
             <ArrowUpRight />
@@ -51,7 +53,7 @@ export default function Overview() {
       </div>
       <Stats
         items={[
-          ['Total employees', people.length, 'Active profiles', () => go('Employees'), Users],
+          ['Total employees', people.length, profileLabel, () => go('Employees'), Users],
 
           [
             'Predicted high risk',
@@ -84,9 +86,7 @@ export default function Overview() {
               ],
         ]}
       />
-      {!people.length && (
-        <Empty>Add a fictional employee or import a dataset to populate this workspace.</Empty>
-      )}
+      {!people.length && <EmptyWorkforce />}
       <div className="grid duo">
         <Ring
           title="Predicted risk"

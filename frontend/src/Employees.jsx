@@ -2,7 +2,7 @@ import { pretty, stamp } from './presentation'
 import { useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { useWork, useTask, roles, options, label, matches, post, directoryRows } from './work'
-import { Badge, Panel, Table, Modal, Confirm, Pick, Exports, ErrorText } from './Kit'
+import { Badge, Panel, Table, Modal, Confirm, Pick, Exports, ErrorText, Empty, EmptyWorkforce } from './Kit'
 import { Fields, Snapshot } from './Fields'
 import { useApiRead } from './useApi'
 
@@ -282,9 +282,19 @@ export function Profile({ person: p }) {
   )
 }
 export default function Employees() {
-  const { all, signed, account, go } = useWork(),
+  const { all, signed, account, go, target } = useWork(),
     [archived, set] = useState(false),
-    [adding, add] = useState(false)
+    [adding, add] = useState(signed && target?.add === true)
+  const source = all.filter((p) => !!p.archived === archived)
+  if (!archived && !source.length) {
+    return (
+      <>
+        <EmptyWorkforce onAdd={() => add(true)} />
+        {all.length > 0 && <button onClick={() => set(true)}>Show archived</button>}
+        {adding && <Editor close={() => add(false)} />}
+      </>
+    )
+  }
   return (
     <>
       <div className="row">
@@ -304,7 +314,7 @@ export default function Employees() {
           </>
         )}
       </div>
-      <Directory source={all.filter((p) => !!p.archived === archived)} />
+      {source.length ? <Directory source={source} /> : <Empty>No archived employees.</Empty>}
       {adding && <Editor close={() => add(false)} />}
     </>
   )

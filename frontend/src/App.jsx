@@ -364,6 +364,7 @@ function Workspace({ signed, account, status, check, dark, small, toggle, shrink
     ...data,
     name,
     signed,
+    profileLabel: signed ? 'Active profiles' : 'Benchmark profiles',
     account,
     refresh,
     people,
@@ -546,7 +547,9 @@ function Workspace({ signed, account, status, check, dark, small, toggle, shrink
           </header>
           {status === 'Connecting' && (
             <p role="status" className="api-notice">
-              Connecting to RetainAI… Startup can take a few minutes. This page will continue automatically.
+              {data
+                ? 'Waiting for RetainAI to respond… Keep this page open while the request finishes.'
+                : 'Connecting to RetainAI… Startup can take a few minutes after inactivity. This page will continue automatically.'}
             </p>
           )}
           {['Offline', 'Unavailable'].includes(status) && (
@@ -574,6 +577,7 @@ function Workspace({ signed, account, status, check, dark, small, toggle, shrink
                       target?.review ||
                       target?.status ||
                       target?.risk ||
+                      (target?.add && 'add') ||
                       'start'
                     }
                   />

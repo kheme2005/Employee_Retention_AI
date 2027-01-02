@@ -53,7 +53,9 @@ export function download(blob, name) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name
+  document.body.append(a)
   a.click()
+  a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
 export async function report(kind, title, rows, filters = 'All records', summary = '', template = false) {
@@ -65,10 +67,12 @@ export async function report(kind, title, rows, filters = 'All records', summary
     summary,
     template,
   })
-  download(
-    new Blob([Uint8Array.from(atob(r.content), (x) => x.charCodeAt(0))]),
-    'RetainAI-' + title.replaceAll(' ', '-') + '.' + kind,
-  )
+  const blob = new Blob([Uint8Array.from(atob(r.content), (x) => x.charCodeAt(0))], {
+    type: kind === 'pdf' ? 'application/pdf' : '',
+  })
+  const name = 'RetainAI-' + title.replaceAll(' ', '-') + '.' + kind
+  download(blob, name)
+  return { blob, name }
 }
 export const directoryRows = (a) => [
   ['Employee', 'Department', 'Job role', 'Model score (%)', 'Risk', 'Historical attrition'],

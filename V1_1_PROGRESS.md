@@ -140,3 +140,11 @@ At 13:10 UTC the first live idle window was interrupted by periodic root request
 The recurring traffic stopped. Render logged shutdown at 13:26:01 UTC and startup completion at 13:28:46 UTC. A single clean Chrome visit to the production dashboard showed the startup notice and 1,470 benchmark profiles after 51.015 seconds. Two health attempts, one workspace GET, no reload, no local requests and no page errors. The separate 80-second recovery check was simulated.
 
 Release v1.1 uses Vercel 84608af and Render c2a3cd2. The 486c3f4 rule change skipped the marked commit as expected. The canonical domain remained on its working build. The API URL guard still applies. Keep Google and email workspaces separate, retain the existing backups and keep v1.0 writes frozen. Private workflow verification used disposable SQLite. No production cleanup is required.
+
+### Workforce maintenance · 2 January 2027
+
+The original production export returned HTTP 200 and downloaded in 15.6 seconds. Its 82 pages matched all 1,470 requested rows. The available export logs show HTTP 200 responses. They cannot establish why two external downloads failed.
+
+The v1.1.1 frontend sets the PDF content type and shows preparation feedback. Workforce keeps a direct download link for the generated file while the report is current. A blocked automatic download recovered with one export request. No server, schema or data changes. The existing v1.1 tag remains the rollback point.
+
+Targeted local checks passed on the production build. Run `tests/run_browser.py` with `FLOW=maintenance` for disposable Chrome coverage, then `python tests/check_workforce_pdf.py test-results/maintenance/local.pdf` with pypdf available. Both themes passed at 360 and 1440 pixels. Each of 82 pages had a numbered footer, repeated column headings and complete rows. All 8,820 fields matched the request. Keep generated files out of Git.

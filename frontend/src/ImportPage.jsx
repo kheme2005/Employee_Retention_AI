@@ -333,7 +333,7 @@ export default function ImportPage() {
             />
           )}
           {current && <Results key={current.id} batch={current} />}
-          <Directory source={people} chosen={ids} select={select} />
+          {people.length > 0 && <Directory source={people} chosen={ids} select={select} />}
         </>
       )}
     </>

@@ -283,3 +283,9 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 - Vercel deployed 84608af to retention-ai-web. Both GitHub checks passed. The separate employee-retention-ai project rejected its API URL. Keep its last deployment intact and ignore future Git builds there. Render stayed on c2a3cd2.
 - Brevo confirmed delivery of registration, reset, resend and password-change messages. The owner confirmed password and physical passkey access. Google sign-in succeeded separately. The link conflict did not merge the accounts.
 - Render shut down naturally at 13:26 UTC. One live browser navigation recovered in 51.015 seconds, with one workspace read and no reload. Verified the legacy project skip and the unchanged public alias after 486c3f4.
+
+### 2 January 2027 · v1.1.1 frontend maintenance
+
+- The live Workforce PDF opened with all 1,470 rows. The two earlier download failures could not be reproduced. Added a typed PDF, preparation status and a direct Workforce download link that reuses the generated file.
+- The overview and report summaries distinguish benchmark from active private profiles. Empty workspaces offer add and import actions. Initial startup and slow in-session requests have distinct messages. Recovery timing is unchanged.
+- Lint, build and focused Chrome tests passed in light and dark themes at desktop and mobile widths. Tested private actions only in disposable SQLite. No database, authentication, model, dataset or hosting changes are required.

@@ -2,11 +2,12 @@ import { pretty, readable } from './presentation'
 import { useState } from 'react'
 import { useWork, group, options, pct, directoryRows } from './work'
 import { Bars } from './Charts'
-import { Stats, Pick, Empty, Exports } from './Kit'
+import { Stats, Pick, Empty, EmptyWorkforce, Exports } from './Kit'
 export default function EmployeeAnalyticsPage() {
   const { people } = useWork(),
     [filters, set] = useState({}),
     [percent, toggle] = useState(false)
+  if (!people.length) return <EmptyWorkforce />
   const rows = people.filter(({ employee_data: d }) =>
     Object.entries(filters).every(
       ([k, v]) => !v || (k === 'min' ? d.Age >= +v : k === 'max' ? d.Age <= +v : d[k] === v),
