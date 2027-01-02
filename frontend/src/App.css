@@ -763,7 +763,8 @@ svg[hidden] {
 .filters > * {
   flex: 1 1 138px;
 }
-.filters {
+.filters,
+.workspace-label {
   align-items: end;
 }
 .exports {

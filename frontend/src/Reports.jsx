@@ -46,7 +46,7 @@ export default function Reports() {
               <EmptyWorkforce />
             ) : (
               entries.map(([title, rows, page]) => (
-                <Panel key={title} title={title}>
+                <Panel key={title} title={title === 'Model evaluation' ? 'Performance metrics' : title}>
                   <small>
                     {rows.length - 1} rows ·{' '}
                     {title === 'Bulk prediction'

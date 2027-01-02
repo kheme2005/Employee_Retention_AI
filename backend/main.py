@@ -16,7 +16,7 @@ from backend.evaluation import evaluation
 from backend.origins import ALLOWED_ORIGINS
 from backend.passkeys import router as auth_router
 from backend.scoring import (
-    EmployeeInput, THRESHOLD, df, percentage, prepare_features, probabilities,
+    EmployeeInput, df, prepare_features, probabilities,
     result_fields, score,
 )
 from backend.history import router as history_router

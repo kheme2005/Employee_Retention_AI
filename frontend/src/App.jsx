@@ -674,7 +674,7 @@ function SettingsPage() {
             : 'Shared browser demo. Clearing site data removes access to your saved demo work. Sign in to open a separate private workspace.'}
         </p>
         {page === 'Workspace Settings' && (
-          <div className="row">
+          <div className="row workspace-label">
             <label>
               Workspace label
               <input value={value} maxLength={60} onChange={(e) => set(e.target.value)} />

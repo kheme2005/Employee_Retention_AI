@@ -2,7 +2,7 @@
 
 from contextlib import closing
 from typing import Annotated
-from fastapi import Depends, Request, Response, HTTPException
+from fastapi import Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from backend.access import bearer, record_workspace
 from backend.database import get_connection

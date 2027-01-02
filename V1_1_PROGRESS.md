@@ -148,3 +148,9 @@ The original production export returned HTTP 200 and downloaded in 15.6 seconds.
 The v1.1.1 frontend sets the PDF content type and shows preparation feedback. Workforce keeps a direct download link for the generated file while the report is current. A blocked automatic download recovered with one export request. No server, schema or data changes. The existing v1.1 tag remains the rollback point.
 
 Targeted local checks passed on the production build. Run `tests/run_browser.py` with `FLOW=maintenance` for disposable Chrome coverage, then `python tests/check_workforce_pdf.py test-results/maintenance/local.pdf` with pypdf available. Both themes passed at 360 and 1440 pixels. Each of 82 pages had a numbered footer, repeated column headings and complete rows. All 8,820 fields matched the request. Keep generated files out of Git.
+
+### v1.1.2 cleanup · 2 January 2027
+
+Starting point is v1.1.1 at b7fcfa2. Removed eight unreferenced frontend files and four unused Python imports. The report card now says “Performance metrics” under “Model evaluation”. Export titles and filenames are unchanged. The workspace label field and save button align on desktop.
+
+Verified the isolated production build at 360 and 1440 pixels in both themes, including a screenshot comparison. Lint, six presentation checks, asset resolution, backend compilation and the disposable API input contract passed. The production build used a separate output folder. Keep Render on c2a3cd2 because all backend edits are import removals. No database steps. The annotated release tag records deployment verification.

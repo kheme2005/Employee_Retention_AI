@@ -18,7 +18,7 @@ from backend.activity import log
 from backend.policy import thresholds,DEFAULT
 from backend.access import Workspace
 from backend.database import get_connection, placeholder, USE_POSTGRES
-from backend.scoring import EmployeeInput, df, probabilities, result_fields, MODEL_VERSION, THRESHOLD
+from backend.scoring import EmployeeInput, df, probabilities, result_fields, MODEL_VERSION
 from backend.sheets import parse, spreadsheet, pdf
 from src.employee_features import add_employee_features
 
