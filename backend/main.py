@@ -1,13 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from importlib import import_module
 
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.database import prepare_storage
+from backend.database import USE_POSTGRES, prepare_storage
 from backend.accounts import router as accounts_router,limit
 from backend.activity import router as activity_router
 from backend.policy import Policy,DEFAULT
@@ -29,16 +30,29 @@ from backend.simulator import router as simulator_router
 # FASTAPI APPLICATION
 # -----------------------------------
 
-@asynccontextmanager
-async def lifespan(_app):
+async def _prepare_storage():
     for attempt in range(3):
         try:
             await asyncio.to_thread(prepare_storage)
-            break
+            return
         except Exception:
             if attempt == 2:
                 raise RuntimeError("Storage unavailable. Verify the database and schema.") from None
             await asyncio.sleep(2 ** attempt)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    if USE_POSTGRES:
+        # Hide spreadsheet imports behind network I/O, never behind a user's first export.
+        await asyncio.gather(
+            _prepare_storage(),
+            asyncio.to_thread(import_module, "backend.sheets"),
+        )
+    else:
+        # Local SQLite has no network wait. Load dependencies before opening the database.
+        import_module("backend.sheets")
+        await _prepare_storage()
     yield
 
 

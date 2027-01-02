@@ -154,3 +154,37 @@ Targeted local checks passed on the production build. Run `tests/run_browser.py`
 Starting point is v1.1.1 at b7fcfa2. Removed eight unreferenced frontend files and four unused Python imports. The report card now says “Performance metrics” under “Model evaluation”. Export titles and filenames are unchanged. The workspace label field and save button align on desktop.
 
 Verified the isolated production build at 360 and 1440 pixels in both themes, including a screenshot comparison. Lint, six presentation checks, asset resolution, backend compilation and the disposable API input contract passed. The production build used a separate output folder. Keep Render on c2a3cd2 because all backend edits are import removals. No database steps. The annotated release tag records deployment verification.
+
+### Cold-start investigation · 2 January 2027 · local only
+
+Baseline is main 4bb0a40 and the unchanged Render service on c2a3cd2. Render logged natural shutdown at 08:51:30 UTC. A clean read-only Chrome visit began at 08:52:35.582 UTC. One health request succeeded without refresh. The dashboard showed 1,470 profiles at 08:53:22.782 UTC, 47.20 seconds after navigation. The earlier 51.015-second visit was also before these edits.
+
+| Observed phase | Seconds |
+| --- | ---: |
+| Navigation to first API request | 1.12 |
+| Request to Render logging the start command | 4.38 |
+| Python command to Uvicorn server process log | 31.72 |
+| Application startup including storage readiness | 3.59 |
+| Ready to health response in Chrome | 4.11 |
+| Health response to visible profiles | 2.28 |
+
+Client and server timestamps approximate the network and routing intervals. The logs do not separately identify pure infrastructure wake time, CPU scheduling or Neon wake time. Three other January 2 boots took 29.12–30.11 seconds before the server process log and 2.37–2.75 seconds for application startup.
+
+An isolated Python import trace attributed about 2.98 of 5.13 seconds to the scoring module including pandas, NumPy and scikit-learn dependencies. This local trace is not a Render per-module measurement. The model is 8,698 bytes and the dataset is 265,071 bytes. Both still load once before readiness. SHAP already loads on demand and caches its explainer. Thread limits and parallel model imports showed no reliable benefit. Kept the original model pipeline, training artifacts, database checks, retry rules and normal sleep behavior.
+
+The local candidate loads the spreadsheet engine alongside PostgreSQL readiness. Both complete before serving. SQLite keeps sequential initialization. A declared workspace response type enables direct FastAPI serialization. The parsed demo payload matched the original after excluding the per-workspace guide key. First prediction, explanation, summary and evaluation results matched. An isolated XLSX export, preview and fictional import succeeded and the second private workspace stayed empty.
+
+Final local medians from three interleaved fresh Uvicorn processes per version, disposable SQLite and loopback HTTP. These are fresh processes on the same machine, with no attempt to flush OS caches.
+
+| Measurement | v1.1.2 | Local candidate |
+| --- | ---: | ---: |
+| Process launch to Uvicorn ready | 8.658 s | 8.158 s |
+| Launch through first health and checked roster payload | 9.356 s | 8.652 s |
+| First GET /api/work | 495 ms | 161 ms |
+| Second GET /api/work | 387 ms | 47 ms |
+| First prediction | 45 ms | 43 ms |
+| First small XLSX export | 46 ms | 50 ms |
+
+The readiness ranges overlapped. The clearest repeatable gain was roster serialization. Earlier parallel SQLite trials were inconsistent, so concurrency is limited to networked storage. With a simulated 2.5-second storage wait, the final initialization phase took 2.859 seconds sequentially and 2.503 seconds concurrently. This simulation excludes the earlier Python imports. Three startup tests covered the readiness barrier, storage retry failures and the local dependency failure path. No live PostgreSQL connection was used for the local trials.
+
+No commit, push, deployment, hosting change or keep-alive. Production is unchanged. The 30-second goal is not demonstrated. After explicit approval and a backend release, measure one natural cold visit again with the same browser and log boundaries. Do not restart the service for testing.

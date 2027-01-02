@@ -294,3 +294,8 @@ Started from a clean existing checkout at 29ca2c8 and confirmed GitHub main matc
 
 - Removed the unused ReadError component, four disconnected stylesheets, three starter images and four unused Python imports. Kept active error handling, dynamically assigned chart colours and the migration confirmation.
 - Corrected the duplicate report heading and the desktop Save settings alignment. Verified the affected views in isolated Chrome. The API changes require no restart or migration. Preserve v1.1.1 as the frontend rollback point.
+
+### 2 January 2027 · Local startup experiment after v1.1.2
+
+- A natural production wake took 47.20 seconds to visible profiles. Python launch to the server process log took 31.72 seconds. Storage readiness took another 3.59 seconds including framework startup.
+- Tested concurrent spreadsheet loading during PostgreSQL readiness and direct roster serialization. The final local median for the first roster response fell from 495 to 161 ms. See V1_1_PROGRESS.md for timing boundaries and limitations. The 30-second production goal remains unverified. No release authorized.

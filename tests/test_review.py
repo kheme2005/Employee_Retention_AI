@@ -246,3 +246,53 @@ class Review(unittest.TestCase):
         self.assertEqual(activity.feed(a, "updated", "Settings", 1)["total"], 2)
         self.assertEqual(activity.trends(a)["risk"][0]["n"], 1)
         self.assertFalse(activity.trends(b)["risk"])
+
+
+class Startup(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        from backend import main
+
+        cls.main = main
+
+    async def test_storage_and_spreadsheets_ready_before_serving(self):
+        from threading import Barrier
+
+        main = self.main
+        # Neither task can complete until both have started. No live connections.
+        ready = Barrier(2, timeout=5)
+        with (
+            patch.object(main, "USE_POSTGRES", True),
+            patch.object(main, "prepare_storage", side_effect=ready.wait),
+            patch.object(main, "import_module", side_effect=lambda name: ready.wait()) as load,
+        ):
+            async with main.lifespan(main.app):
+                load.assert_called_once_with("backend.sheets")
+                self.assertEqual(ready.n_waiting, 0)
+
+    async def test_unavailable_storage_still_blocks_startup(self):
+        main = self.main
+        with (
+            patch.object(main, "USE_POSTGRES", True),
+            patch.object(main, "prepare_storage", side_effect=OSError) as prepare,
+            patch.object(main, "import_module") as load,
+            patch.object(main.asyncio, "sleep") as pause,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Storage unavailable"):
+                async with main.lifespan(main.app):
+                    self.fail("Must not serve with unavailable storage")
+            self.assertEqual(prepare.call_count, 3)
+            self.assertEqual([call.args[0] for call in pause.await_args_list], [1, 2])
+            load.assert_called_once_with("backend.sheets")
+
+    async def test_local_startup_requires_spreadsheet_engine_before_sqlite(self):
+        main = self.main
+        with (
+            patch.object(main, "USE_POSTGRES", False),
+            patch.object(main, "import_module", side_effect=ImportError),
+            patch.object(main, "prepare_storage") as prepare,
+        ):
+            with self.assertRaises(ImportError):
+                async with main.lifespan(main.app):
+                    self.fail("Missing spreadsheet engine")
+            prepare.assert_not_called()

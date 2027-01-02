@@ -19,7 +19,6 @@ from backend.policy import thresholds,DEFAULT
 from backend.access import Workspace
 from backend.database import get_connection, placeholder, USE_POSTGRES
 from backend.scoring import EmployeeInput, df, probabilities, result_fields, MODEL_VERSION
-from backend.sheets import parse, spreadsheet, pdf
 from src.employee_features import add_employee_features
 
 router = APIRouter(prefix="/api/work", tags=["Workforce"])
@@ -117,7 +116,8 @@ def profile(row):
 
 
 @router.get("")
-def workspace(owner: Workspace):
+def workspace(owner: Workspace) -> dict:
+    # A declared response lets FastAPI serialize the roster directly with Pydantic.
     if owner == "legacy":
         raise HTTPException(403, "Use the recovery endpoints.")
     signed = owner.startswith("user_")
@@ -276,6 +276,8 @@ def upload(body: Upload, owner: Workspace):
 
 
 def import_rows(body, owner):
+    from backend.sheets import parse
+
     rows = parse(body.content, body.kind)
     headers = rows.pop(0)
     aliases = {canonical(k): k for k in COLUMNS}
@@ -491,6 +493,8 @@ class Export(BaseModel):
 
 @router.post("/export")
 def export(body: Export, owner: Workspace):
+    from backend.sheets import pdf, spreadsheet
+
     rows = body.rows
     if body.template:
         rows = [

@@ -31,6 +31,11 @@
 - [x] Verify unused references before removal and confirm the build still contains all runtime assets.
 - [x] Compare Reports & Exports and Workspace Settings in both themes on desktop and mobile. Verify the backend import cleanup against disposable storage.
 
+### Startup timing after v1.1.2 · Local only
+
+- [x] Correlate a natural cold visit with Render startup logs and compare the local candidate against v1.1.2 using disposable storage.
+- [ ] After explicit release approval and deployment, measure a natural cold visit with the candidate. The target is approximately 30 seconds to visible profiles. Preserve normal idle sleep.
+
 ### Future release and rollback
 
 1. Check Git revisions, host targets, Neon project and exact active branch ID again. The active branch is `retainai-live-v11`. Keep `retainai-live-v2` frozen for v1.0 rollback and preserve the original `production` branch. Confirm the accepted change set includes untracked modules, lockfile and requirements. Keep automatic release triggers in mind.
